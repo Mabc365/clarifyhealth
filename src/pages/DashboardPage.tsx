@@ -61,7 +61,7 @@ const DashboardPage = () => {
           {limit > 0 && (
             <Link to="/manage-plan" className="text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-accent">Manage plan</Link>
           )}
-          {tier !== "tier2" && <Button asChild className="rounded-lg"><Link to="/checkout">{limit ? "Upgrade" : "Get Plus"} <ArrowUpRight className="h-4 w-4" /></Link></Button>}
+          {tier !== "tier2" && <Button asChild className="rounded-lg"><Link to="/plus">{limit ? "Upgrade" : "Get Plus"} <ArrowUpRight className="h-4 w-4" /></Link></Button>}
         </div>
       </section>
 

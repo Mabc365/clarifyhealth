@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
-import { useLanguage } from "@/contexts/LanguageContext";
+import { LockKeyhole } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { usePlusAccess } from "@/hooks/usePlusAccess";
 
 const TOOLS = [
   { to: "/translate", title: "Jargon translator", desc: "Paste medical text and get a clear translation." },
@@ -12,7 +14,8 @@ const TOOLS = [
 ];
 
 const ToolsPage = () => {
-  const { t } = useLanguage();
+  const {user,loading}=useAuth();
+  const access=usePlusAccess(user?.id,loading);
   return (
     <main className="page-shell">
       <PageMeta title="Tools | Clarify Health" description="Tools to help you understand health information." canonical="/tools" />
@@ -24,10 +27,10 @@ const ToolsPage = () => {
       <ul className="directory-grid" aria-label="Health tools">
         {TOOLS.map((tool, index) => (
           <li key={tool.to}>
-            <Link to={tool.to} className="group flex min-h-[230px] flex-col justify-between p-6 md:p-7">
+            <Link to={tool.paid && !access.paid ? "/plus" : tool.to} className="group flex min-h-[230px] flex-col justify-between p-6 md:p-7">
               <div className="flex items-start justify-between gap-4">
                 {tool.paid ? (
-                  <Link to="/checkout" className="micro-label text-accent underline underline-offset-4">{t("plus.badge")}</Link>
+                  <span className="micro-label flex items-center gap-2 text-accent">{!access.paid && <LockKeyhole className="h-3.5 w-3.5"/>}Plus · {access.paid?"Included":"From $10/mo"}</span>
                 ) : (
                   <span className="micro-label text-accent">{`Tool ${String(index + 1).padStart(2, "0")}`}</span>
                 )}
@@ -38,6 +41,7 @@ const ToolsPage = () => {
           </li>
         ))}
       </ul>
+      <section className="mt-10 border border-border p-7 md:p-9"><p className="micro-label text-accent">Clarify Health Plus</p><h2 className="mt-3 text-2xl font-medium">More ways to understand your health.</h2><p className="mt-3 text-sm text-muted-foreground">Compare both memberships, starting at $10 a month.</p><Link to="/plus" className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-primary underline">Explore memberships <ArrowUpRight className="h-4 w-4"/></Link></section>
     </main>
   );
 };

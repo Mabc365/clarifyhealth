@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import PlusGate from "@/components/PlusGate";
+import { usePlusAccess } from "@/hooks/usePlusAccess";
 import { useNavigate } from "react-router-dom";
 import { handleAiGateError } from "@/lib/aiGate";
 import { supabase } from "@/lib/supabase";
@@ -153,7 +155,7 @@ const PlanSection = ({
                 <p key={i} className="text-[12px] text-muted-foreground">{src}</p>
               ))}
             </CollapsibleContent>
-          </Collapsible>
+          </Collapsible>}
         )}
       </CollapsibleContent>
     </Collapsible>
@@ -163,6 +165,7 @@ const PlanSection = ({
 const WellnessPlanPage = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const access=usePlusAccess(user?.id,authLoading);
   const { t, lang } = useLanguage();
 
   const [prefs, setPrefs] = useState<Preferences>({
@@ -183,12 +186,12 @@ const WellnessPlanPage = () => {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!authLoading && !user) navigate("/login");
+    // Guests see the membership information instead of a blank form.
   }, [authLoading, user, navigate]);
 
   useEffect(() => {
-    if (user) loadExisting();
-  }, [user]);
+    if (user) loadExisting(); else if(!authLoading) {setPlan(null);setExistingId(null);setLoading(false);}
+  }, [user,authLoading]);
 
   const loadExisting = async () => {
     setLoading(true);
@@ -211,7 +214,7 @@ const WellnessPlanPage = () => {
   };
 
   const handleGenerate = async () => {
-    if (!user) return;
+    if (!user || !access.paid) return;
     setGenerating(true);
     setError("");
 
@@ -252,7 +255,7 @@ const WellnessPlanPage = () => {
     setGenerating(false);
   };
 
-  if (authLoading || loading) {
+  if (authLoading || loading || access.loading) {
     return (
       <main className="min-h-screen flex items-center justify-center pt-20">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -288,7 +291,8 @@ const WellnessPlanPage = () => {
           </div>
 
           {/* Onboarding Form */}
-          <Collapsible open={formOpen} onOpenChange={setFormOpen} className="mb-10">
+          {!access.paid && <PlusGate signedIn={!!user} error={access.error}>Generate a new wellness plan with Plus. Previously saved plans remain available.</PlusGate>}
+          {access.paid && <Collapsible open={formOpen} onOpenChange={setFormOpen} className="mb-10">
             <CollapsibleTrigger asChild>
               <button
                 className="flex items-center justify-between w-full text-left mb-4"

@@ -119,13 +119,15 @@ const Header = () => {
     },
   ];
 
+  const plusLink = {to:"/plus",label:"Plus",eyebrow:"Memberships",title:"A little more clarity.",description:"Compare Plus and Plus Pro memberships for wellness plans and doctor visit notes.",kind:"plain"};
   const navLinks = user
     ? [
         { ...guestLinks[0], to: "/dashboard", label: "Dashboard", kind: "plain" },
         { ...guestLinks[0], kind: "plain" },
         { ...guestLinks[1], kind: "plain" },
+        plusLink,
       ]
-    : guestLinks;
+    : [...guestLinks,plusLink];
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
   useEffect(() => {
@@ -157,15 +159,15 @@ const Header = () => {
           <Button variant="ghost" onClick={() => setMobileOpen((value) => !value)} className="flex h-9 w-full rounded-none rounded-b-xl border-t border-border/60 text-muted-foreground md:hidden" aria-label="Toggle menu" aria-expanded={mobileOpen}>
             {mobileOpen ? <X className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </Button>
-          <nav className="hidden h-[50px] grid-cols-3 border-t border-border/60 px-2 md:grid" aria-label="Main">
+          <nav className="hidden h-[50px] grid-cols-4 border-t border-border/60 px-2 md:grid" aria-label="Main">
             {navLinks.map((link, index) =>
                 <Link
                   key={link.to}
                   to={link.to}
-                  onMouseEnter={() => openPreview(index)}
-                  onPointerEnter={(event) => { if (event.pointerType !== "touch") openPreview(index); }}
-                  onFocus={() => openPreview(index)}
-                  aria-expanded={!user ? activePreview === index : undefined}
+                  onMouseEnter={() => link.kind === "plain" ? setActivePreview(null) : openPreview(index)}
+                  onPointerEnter={(event) => { if (event.pointerType !== "touch") { if(link.kind==="plain") setActivePreview(null); else openPreview(index); } }}
+                  onFocus={() => link.kind==="plain" ? setActivePreview(null) : openPreview(index)}
+                  aria-expanded={!user && link.kind!=="plain" ? activePreview === index : undefined}
                   className={`flex h-full items-center justify-center border-r border-border/60 text-[15px] font-medium transition-colors first:border-l hover:bg-muted/70 focus-visible:bg-muted ${activePreview === index || location.pathname.startsWith(link.to) ? "bg-muted/70 text-foreground" : "text-foreground"}`}
                 >
                   {link.label}
