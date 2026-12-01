@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import PlusGate from "@/components/PlusGate";
+import { usePlusAccess } from "@/hooks/usePlusAccess";
 import { useNavigate } from "react-router-dom";
 import { handleAiGateError } from "@/lib/aiGate";
 import { supabase } from "@/lib/supabase";
@@ -58,6 +60,7 @@ interface VisitNote {
 const MyNotesPage = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const access=usePlusAccess(user?.id,authLoading);
   const { t, lang } = useLanguage();
   const { toast } = useToast();
 
@@ -99,10 +102,10 @@ const MyNotesPage = () => {
   };
 
   useEffect(() => {
-    if (!authLoading && !user) navigate("/login");
+    // Guests see the membership information.
   }, [authLoading, user, navigate]);
 
-  useEffect(() => { if (user) fetchNotes(); }, [user]);
+  useEffect(() => { if (user) fetchNotes(); else if(!authLoading){setNotes([]);setSignedUrls({});setLoadingNotes(false);} }, [user,authLoading]);
 
   useEffect(() => {
     // Poll while anything is processing
@@ -186,6 +189,7 @@ const MyNotesPage = () => {
   };
 
   const handleSubmit = async () => {
+    if (!access.paid) return;
     if (!user || !doctorName.trim()) return;
     setSubmitting(true);
 
@@ -298,6 +302,7 @@ const MyNotesPage = () => {
   };
 
   const reprocess = async (note: VisitNote) => {
+    if(!access.paid){navigate("/plus");return;}
     if (note.recording_url) {
       await supabase.from("visit_notes").update({ processing_status: "transcribing" }).eq("id", note.id);
       fetchNotes();
@@ -392,7 +397,7 @@ const MyNotesPage = () => {
     });
   };
 
-  if (authLoading) {
+  if (authLoading || access.loading) {
     return <main className="min-h-screen flex items-center justify-center pt-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></main>;
   }
 
@@ -405,7 +410,7 @@ const MyNotesPage = () => {
             <h1 className="text-[36px] md:text-[44px] font-medium" style={{ fontFamily: "'Playfair Display', serif", letterSpacing: "-0.5px" }}>
               {t("notes.title")}
             </h1>
-            <Dialog open={modalOpen} onOpenChange={(o) => { setModalOpen(o); if (!o) resetForm(); }}>
+            {access.paid && <Dialog open={modalOpen} onOpenChange={(o) => { setModalOpen(o); if (!o) resetForm(); }}>
               <DialogTrigger asChild>
                 <Button className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2">
                   <Plus className="h-4 w-4" />{t("notes.add")}
@@ -465,8 +470,9 @@ const MyNotesPage = () => {
                   </Button>
                 </div>
               </DialogContent>
-            </Dialog>
+            </Dialog>}
           </div>
+          {!access.paid && <PlusGate signedIn={!!user} error={access.error}>Create and analyze new doctor visit notes with Plus. Your existing notes remain available to view, export or delete.</PlusGate>}
 
           {/* Search + tag filter */}
           {!loadingNotes && notes.length > 0 && (
@@ -493,7 +499,7 @@ const MyNotesPage = () => {
           ) : notes.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-muted-foreground text-[15px] mb-4" style={{ fontFamily: "'DM Sans', sans-serif" }}>{t("notes.empty")}</p>
-              <Button onClick={() => setModalOpen(true)} className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2"><Plus className="h-4 w-4" />{t("notes.add")}</Button>
+              {access.paid && <Button onClick={() => setModalOpen(true)} className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2"><Plus className="h-4 w-4" />{t("notes.add")}</Button>}
             </div>
           ) : filtered.length === 0 ? (
             <p className="text-center py-12 text-muted-foreground text-[14px]">No visits match.</p>
