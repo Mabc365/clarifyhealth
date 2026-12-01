@@ -1,4 +1,4 @@
-import {account,authenticated,billing,cors,db,json,legacyActive,prices,publishableKey,site,syncCustomer} from "../_shared/stripe-billing.ts";
+import {BillingConfigError,account,authenticated,billing,cors,db,json,legacyActive,prices,publishableKey,site,syncCustomer} from "../_shared/stripe-billing.ts";
 Deno.serve(async(req)=>{
   if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
   if(req.method!=="POST") return json({error:"METHOD"},405);
@@ -61,7 +61,7 @@ Deno.serve(async(req)=>{
     const price=prices()[body.tier as "tier1"|"tier2"];
     if(!price) return json({error:"NOT_CONFIGURED"},503);
     const actual=await stripe.prices.retrieve(price);
-    if(!actual.active || actual.currency!=="usd" || actual.recurring?.interval!=="month" || actual.recurring.interval_count!==1 || actual.unit_amount!==(body.tier==="tier1"?1000:2000)) throw new Error("Catalog mismatch");
+    if(!actual.active || actual.currency!=="usd" || actual.recurring?.interval!=="month" || actual.recurring.interval_count!==1 || actual.unit_amount!==(body.tier==="tier1"?1000:2000)) throw new BillingConfigError("CATALOG_MISMATCH");
     if(!a){
       const {error}=await admin.from("stripe_billing_accounts").upsert({user_id:user.id},{onConflict:"user_id",ignoreDuplicates:true});
       if(error) throw error;
@@ -112,5 +112,15 @@ Deno.serve(async(req)=>{
     const {error:save}=await admin.from("stripe_billing_accounts").update({checkout_session_id:session.id}).eq("user_id",user.id).eq("checkout_key",a.checkout_key);
     if(save) throw save;
     return json({client_secret:session.client_secret,publishableKey:pk});
-  } catch { return json({error:"BILLING_UNAVAILABLE"},503); }
+  } catch (error) {
+    const raw=error as {type?:unknown;code?:unknown;statusCode?:unknown};
+    const allow=(v:unknown)=>typeof v==="string"&&/^[a-zA-Z0-9_]{1,80}$/.test(v)?v:"unknown";
+    const diagnostic=error instanceof BillingConfigError?error.code:
+      raw?.type==="StripeAuthenticationError"?"STRIPE_AUTHENTICATION_FAILED":
+      raw?.type==="StripePermissionError"?"STRIPE_PERMISSION_DENIED":
+      raw?.type==="StripeInvalidRequestError"?"STRIPE_REQUEST_REJECTED":"BILLING_UNAVAILABLE";
+    // Do not log keys, customer data, request bodies, or raw Stripe errors.
+    console.error("stripe-billing diagnostic",JSON.stringify({diagnostic,type:allow(raw?.type),code:allow(raw?.code),status:typeof raw?.statusCode==="number"?raw.statusCode:undefined}));
+    return json({error:diagnostic},503);
+  }
 });

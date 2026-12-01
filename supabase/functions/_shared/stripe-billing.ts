@@ -6,15 +6,20 @@ export const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 export const json = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{...cors,"Content-Type":"application/json"}});
+export class BillingConfigError extends Error {
+  constructor(public code:string){super(code);this.name="BillingConfigError";}
+}
 export function billing() {
   const key = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
   const mode = Deno.env.get("STRIPE_BILLING_MODE");
   const isLive = /^[sr]k_live_/.test(key);
   const isTest = /^[sr]k_test_/.test(key);
   // Live activation is a separate merchant-controlled, reviewed operation.
-  if (mode === "live" ? !isLive : mode === "test" ? !isTest : true) throw new Error("Stripe billing not configured");
-  if (mode === "test" && Deno.env.get("SUPABASE_URL")?.includes("tdpoayxdmwjwoooybpxn")) throw new Error("Test billing requires an isolated database");
-  if (!Deno.env.get("STRIPE_WEBHOOK_SECRET")) throw new Error("Webhook not configured");
+  if(mode !== "live" && mode !== "test") throw new BillingConfigError("BILLING_MODE_MISSING");
+  if(!key) throw new BillingConfigError("SECRET_KEY_MISSING");
+  if(mode==="live"?!isLive:!isTest) throw new BillingConfigError("SECRET_KEY_MODE_MISMATCH");
+  if (mode === "test" && Deno.env.get("SUPABASE_URL")?.includes("tdpoayxdmwjwoooybpxn")) throw new BillingConfigError("TEST_DATABASE_REQUIRED");
+  if (!Deno.env.get("STRIPE_WEBHOOK_SECRET")) throw new BillingConfigError("WEBHOOK_SECRET_MISSING");
   return new Stripe(key, {apiVersion:"2026-11-18.endive",httpClient:Stripe.createFetchHttpClient()});
 }
 export function db() {
@@ -30,7 +35,7 @@ export const prices=()=>({tier1:Deno.env.get("STRIPE_PLUS_PRICE_ID") ?? (Deno.en
 export function publishableKey() {
  const key=Deno.env.get("STRIPE_PUBLISHABLE_KEY")??"";
  const prefix=Deno.env.get("STRIPE_BILLING_MODE")==="live"?"pk_live_":"pk_test_";
- if(!key.startsWith(prefix)) throw new Error("Missing or mismatched publishable key");
+ if(!key.startsWith(prefix)) throw new BillingConfigError("PUBLISHABLE_KEY_MISSING_OR_MISMATCHED");
  return key;
 }
 export function site() {

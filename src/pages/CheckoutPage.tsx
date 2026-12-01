@@ -88,6 +88,22 @@ const CheckoutPage = () => {
         const result=await (error as {context?:Response})?.context?.json().catch(()=>null);
         if(["LEGACY_ACTIVE","EXISTING_SUBSCRIPTION"].includes(result?.error)) { toast.error("Manage your current plan before starting another subscription."); return; }
         if(result?.error==="CHECKOUT_ALREADY_OPEN"){toast.error("You already have an open checkout. Complete or let it expire before changing plans.");return;}
+        const diagnostics:Record<string,string>={
+          BILLING_MODE_MISSING:"Billing mode is not configured.",
+          SECRET_KEY_MISSING:"Stripe secret key is missing.",
+          SECRET_KEY_MODE_MISMATCH:"Stripe secret key does not match the billing mode.",
+          WEBHOOK_SECRET_MISSING:"Stripe webhook signing secret is missing.",
+          PUBLISHABLE_KEY_MISSING_OR_MISMATCHED:"Stripe publishable key is missing or does not match billing mode.",
+          TEST_DATABASE_REQUIRED:"Test payments require an isolated test database.",
+          STRIPE_AUTHENTICATION_FAILED:"Stripe rejected the server credentials.",
+          STRIPE_PERMISSION_DENIED:"Stripe denied a required API permission.",
+          STRIPE_REQUEST_REJECTED:"Stripe rejected the checkout request.",
+          CATALOG_MISMATCH:"Stripe plan configuration does not match the selected plan.",
+          NOT_CONFIGURED:"The selected plan is not configured."
+        };
+        if(result?.error && diagnostics[result.error]){
+          setCheckoutError(diagnostics[result.error]);return;
+        }
         throw new Error("Checkout unavailable");
       }
       setEmbedded({clientSecret:data.client_secret,publishableKey:data.publishableKey});
