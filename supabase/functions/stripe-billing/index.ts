@@ -1,0 +1,70 @@
+import {account,authenticated,billing,cors,db,json,legacyActive,prices,site,syncCustomer} from "../_shared/stripe-billing.ts";
+Deno.serve(async(req)=>{
+  if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
+  if(req.method!=="POST") return json({error:"METHOD"},405);
+  try {
+    const user=await authenticated(req);
+    if(!user) return json({error:"UNAUTHORIZED"},401);
+    const body=await req.json();
+    const stripe=billing();
+    const admin=db();
+    let a=await account(user.id);
+    if(body.action==="verify"){
+      if(!a?.customer_id) return json({synced:false});
+      return json({synced:await syncCustomer(stripe,a.customer_id)});
+    }
+    if(body.action==="portal"){
+      if(!a?.customer_id) return json({error:"NO_MEMBERSHIP"},404);
+      const portal=await stripe.billingPortal.sessions.create({customer:a.customer_id,return_url:site()+"/manage-plan"});
+      return json({url:portal.url});
+    }
+    if(body.action!=="checkout" || !["tier1","tier2"].includes(body.tier)) return json({error:"BAD_ACTION"},400);
+    if(await legacyActive(user.id)) return json({error:"LEGACY_ACTIVE"},409);
+    const price=prices()[body.tier as "tier1"|"tier2"];
+    if(!price) return json({error:"NOT_CONFIGURED"},503);
+    const actual=await stripe.prices.retrieve(price);
+    if(!actual.active || actual.currency!=="usd" || actual.recurring?.interval!=="month" || actual.recurring.interval_count!==1 || actual.unit_amount!==(body.tier==="tier1"?1000:2000)) throw new Error("Catalog mismatch");
+    if(!a){
+      const {error}=await admin.from("stripe_billing_accounts").upsert({user_id:user.id},{onConflict:"user_id",ignoreDuplicates:true});
+      if(error) throw error;
+      a=await account(user.id);
+    }
+    if(!a || a.risk_hold) return json({error:"BILLING_REVIEW"},409);
+    if(!a.customer_id){
+      const c=await stripe.customers.create({email:user.email},{idempotencyKey:"clarify-sandbox-customer-"+user.id});
+      const {error}=await admin.from("stripe_billing_accounts").update({customer_id:c.id}).eq("user_id",user.id).is("customer_id",null);
+      if(error) throw error;
+      a=await account(user.id);
+    }
+    if(!a?.customer_id) throw new Error("Customer mapping missing");
+    const subs=await stripe.subscriptions.list({customer:a.customer_id,status:"all",limit:100});
+    if(subs.has_more || subs.data.some(s=>!["canceled","incomplete_expired"].includes(s.status))) return json({error:"EXISTING_SUBSCRIPTION"},409);
+    if(a.checkout_session_id){
+      const old=await stripe.checkout.sessions.retrieve(a.checkout_session_id);
+      if(old.status==="open") return a.checkout_tier===body.tier && old.url ? json({url:old.url}) : json({error:"CHECKOUT_ALREADY_OPEN"},409);
+      if(old.status==="complete" && old.subscription){
+        const oldSub=await stripe.subscriptions.retrieve(typeof old.subscription==="string"?old.subscription:old.subscription.id);
+        if(!["canceled","incomplete_expired"].includes(oldSub.status)) return json({error:"EXISTING_SUBSCRIPTION"},409);
+      }
+      const {error}=await admin.from("stripe_billing_accounts").update({checkout_key:crypto.randomUUID(),checkout_tier:null,checkout_session_id:null}).eq("user_id",user.id).eq("checkout_key",a.checkout_key);
+      if(error) throw error;
+      a=await account(user.id);
+    }
+    if(!a) throw new Error("Account missing");
+    const {error:reserve}=await admin.from("stripe_billing_accounts").update({checkout_tier:body.tier}).eq("user_id",user.id).eq("checkout_key",a.checkout_key).is("checkout_tier",null);
+    if(reserve) throw reserve;
+    a=await account(user.id);
+    if(!a || a.checkout_tier!==body.tier || !a.customer_id) return json({error:"CHECKOUT_ALREADY_OPEN"},409);
+    // Stable idempotency key prevents concurrent duplicate sessions. Do not add clinical metadata.
+    const session=await stripe.checkout.sessions.create({
+      customer:a.customer_id,mode:"subscription",line_items:[{price,quantity:1}],
+      integration_identifier:"clarify-sandbox-hkdpzmqa",
+      success_url:site()+"/checkout/return?session_id={CHECKOUT_SESSION_ID}",
+      cancel_url:site()+"/checkout",
+      billing_address_collection:"auto",
+    },{idempotencyKey:"clarify-sandbox-checkout-"+a.checkout_key});
+    const {error:save}=await admin.from("stripe_billing_accounts").update({checkout_session_id:session.id}).eq("user_id",user.id).eq("checkout_key",a.checkout_key);
+    if(save) throw save;
+    return json({url:session.url});
+  } catch { return json({error:"BILLING_UNAVAILABLE"},503); }
+});
