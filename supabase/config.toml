@@ -1,4 +1,4 @@
-project_id = "dojcuaoydegwqrzldtmp"
+project_id = "tdpoayxdmwjwoooybpxn"
 
 [functions.process-email-queue]
 verify_jwt = true

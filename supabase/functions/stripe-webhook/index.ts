@@ -9,14 +9,14 @@ Deno.serve(async(req)=>{
     const secret=Deno.env.get("STRIPE_WEBHOOK_SECRET");
     if(!secret) return new Response("Not configured",{status:503});
     event=await stripe.webhooks.constructEventAsync(await req.text(),req.headers.get("stripe-signature")??"",secret,300,Stripe.createSubtleCryptoProvider());
-    if(event.livemode) return new Response("Sandbox only",{status:400});
+    if(event.livemode !== (Deno.env.get("STRIPE_BILLING_MODE")==="live")) return new Response("Mode mismatch",{status:400});
   } catch { return new Response("Invalid signature or configuration",{status:400}); }
   try {
     const kind=event.type;
     const object=event.data.object as unknown as Record<string,unknown>;
     let customer:string|null=null;
     let risk=false;
-    if(["checkout.session.completed","checkout.session.async_payment_succeeded","customer.subscription.created","customer.subscription.updated","customer.subscription.deleted","invoice.paid","invoice.payment_failed"].includes(kind)) {
+    if(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed","customer.subscription.created","customer.subscription.updated","customer.subscription.deleted","invoice.paid","invoice.payment_failed"].includes(kind)) {
       customer=id(object.customer);
     } else if(kind==="charge.refunded"){
       customer=id(object.customer);risk=true;

@@ -8,7 +8,13 @@ export const cors = {
 export const json = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{...cors,"Content-Type":"application/json"}});
 export function billing() {
   const key = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
-  if (!/^[sr]k_test_/.test(key)) throw new Error("Sandbox Stripe key required");
+  const mode = Deno.env.get("STRIPE_BILLING_MODE");
+  const isLive = /^[sr]k_live_/.test(key);
+  const isTest = /^[sr]k_test_/.test(key);
+  // Live activation is a separate merchant-controlled, reviewed operation.
+  if (mode === "live" ? !isLive : mode === "test" ? !isTest : true) throw new Error("Stripe billing not configured");
+  if (mode === "test" && Deno.env.get("SUPABASE_URL")?.includes("tdpoayxdmwjwoooybpxn")) throw new Error("Test billing requires an isolated database");
+  if (!Deno.env.get("STRIPE_WEBHOOK_SECRET")) throw new Error("Webhook not configured");
   return new Stripe(key, {apiVersion:"2026-11-18.endive",httpClient:Stripe.createFetchHttpClient()});
 }
 export function db() {
@@ -20,7 +26,13 @@ export async function authenticated(req:Request) {
   const {data,error}=await db().auth.getUser(token);
   return error ? null : data.user;
 }
-export const prices=()=>({tier1:Deno.env.get("STRIPE_PLUS_PRICE_ID"),tier2:Deno.env.get("STRIPE_PLUS_PRO_PRICE_ID")});
+export const prices=()=>({tier1:Deno.env.get("STRIPE_PLUS_PRICE_ID") ?? (Deno.env.get("STRIPE_BILLING_MODE")==="live"?"price_1Uhh2qAUX98xpV6P2251Ysh3":undefined),tier2:Deno.env.get("STRIPE_PLUS_PRO_PRICE_ID") ?? (Deno.env.get("STRIPE_BILLING_MODE")==="live"?"price_1Uhh4pAUX98xpV6Pe0dXFtsL":undefined)});
+export function publishableKey() {
+ const key=Deno.env.get("STRIPE_PUBLISHABLE_KEY")??"";
+ const prefix=Deno.env.get("STRIPE_BILLING_MODE")==="live"?"pk_live_":"pk_test_";
+ if(!key.startsWith(prefix)) throw new Error("Missing or mismatched publishable key");
+ return key;
+}
 export function site() {
   const origin=Deno.env.get("STRIPE_APP_ORIGIN");
   if (!origin) throw new Error("Missing app origin");

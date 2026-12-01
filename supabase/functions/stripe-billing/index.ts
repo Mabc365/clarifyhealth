@@ -1,4 +1,4 @@
-import {account,authenticated,billing,cors,db,json,legacyActive,prices,site,syncCustomer} from "../_shared/stripe-billing.ts";
+import {account,authenticated,billing,cors,db,json,legacyActive,prices,publishableKey,site,syncCustomer} from "../_shared/stripe-billing.ts";
 Deno.serve(async(req)=>{
   if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
   if(req.method!=="POST") return json({error:"METHOD"},405);
@@ -6,9 +6,28 @@ Deno.serve(async(req)=>{
     const user=await authenticated(req);
     if(!user) return json({error:"UNAUTHORIZED"},401);
     const body=await req.json();
-    const stripe=billing();
     const admin=db();
     let a=await account(user.id);
+    if(body.action==="get" && !a?.customer_id) return json({subscription:null,invoices:[]});
+    if(body.action==="verify" && !a?.customer_id) return json({synced:false});
+    const stripe=billing();
+    if(["get","cancel","resume"].includes(body.action)){
+      if(!a?.customer_id) return json({subscription:null,invoices:[]});
+      const subs=await stripe.subscriptions.list({customer:a.customer_id,status:"all",limit:100});
+      if(subs.has_more) return json({error:"BILLING_REVIEW"},409);
+      const current=subs.data.filter(s=>!["canceled","incomplete_expired"].includes(s.status));
+      if(current.length>1) return json({error:"BILLING_REVIEW"},409);
+      let sub=current[0];
+      if(body.action!=="get"){
+        if(!sub || !["active","past_due","trialing"].includes(sub.status)) return json({error:"NO_MEMBERSHIP"},404);
+        sub=await stripe.subscriptions.update(sub.id,{cancel_at_period_end:body.action==="cancel",proration_behavior:"none"});
+      }
+      const p=prices();
+      const item=sub?.items.data[0];
+      const plan=item?.price.id===p.tier2?"tier2":item?.price.id===p.tier1?"tier1":null;
+      const invoices=await stripe.invoices.list({customer:a.customer_id,limit:20});
+      return json({subscription:sub?{status:sub.status,plan,cancel_at_period_end:sub.cancel_at_period_end,renewal_period_end:item?.current_period_end??null}:null,invoices:invoices.data.map(i=>({id:i.id,created_at:i.created,amount:i.amount_paid/100,currency:i.currency,status:i.status,url:i.hosted_invoice_url}))});
+    }
     if(body.action==="verify"){
       if(!a?.customer_id) return json({synced:false});
       return json({synced:await syncCustomer(stripe,a.customer_id)});
@@ -20,6 +39,7 @@ Deno.serve(async(req)=>{
     }
     if(body.action!=="checkout" || !["tier1","tier2"].includes(body.tier)) return json({error:"BAD_ACTION"},400);
     if(await legacyActive(user.id)) return json({error:"LEGACY_ACTIVE"},409);
+    const pk=publishableKey();
     const price=prices()[body.tier as "tier1"|"tier2"];
     if(!price) return json({error:"NOT_CONFIGURED"},503);
     const actual=await stripe.prices.retrieve(price);
@@ -41,7 +61,10 @@ Deno.serve(async(req)=>{
     if(subs.has_more || subs.data.some(s=>!["canceled","incomplete_expired"].includes(s.status))) return json({error:"EXISTING_SUBSCRIPTION"},409);
     if(a.checkout_session_id){
       const old=await stripe.checkout.sessions.retrieve(a.checkout_session_id);
-      if(old.status==="open") return a.checkout_tier===body.tier && old.url ? json({url:old.url}) : json({error:"CHECKOUT_ALREADY_OPEN"},409);
+      if(old.status==="open"){
+        if(a.checkout_tier===body.tier && old.client_secret && old.ui_mode==="embedded_page") return json({clientSecret:old.client_secret,publishableKey:pk});
+        return json({error:"CHECKOUT_ALREADY_OPEN"},409);
+      }
       if(old.status==="complete" && old.subscription){
         const oldSub=await stripe.subscriptions.retrieve(typeof old.subscription==="string"?old.subscription:old.subscription.id);
         if(!["canceled","incomplete_expired"].includes(oldSub.status)) return json({error:"EXISTING_SUBSCRIPTION"},409);
@@ -58,13 +81,14 @@ Deno.serve(async(req)=>{
     // Stable idempotency key prevents concurrent duplicate sessions. Do not add clinical metadata.
     const session=await stripe.checkout.sessions.create({
       customer:a.customer_id,mode:"subscription",line_items:[{price,quantity:1}],
-      integration_identifier:"clarify-sandbox-hkdpzmqa",
-      success_url:site()+"/checkout/return?session_id={CHECKOUT_SESSION_ID}",
-      cancel_url:site()+"/checkout",
+      integration_identifier:"clarify-embedded-vmqpzjra",
+      ui_mode:"embedded_page",
+      return_url:site()+"/checkout/return?session_id={CHECKOUT_SESSION_ID}",
+      redirect_on_completion:"if_required",
       billing_address_collection:"auto",
     },{idempotencyKey:"clarify-sandbox-checkout-"+a.checkout_key});
     const {error:save}=await admin.from("stripe_billing_accounts").update({checkout_session_id:session.id}).eq("user_id",user.id).eq("checkout_key",a.checkout_key);
     if(save) throw save;
-    return json({url:session.url});
+    return json({clientSecret:session.client_secret,publishableKey:pk});
   } catch { return json({error:"BILLING_UNAVAILABLE"},503); }
 });

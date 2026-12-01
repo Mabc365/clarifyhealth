@@ -8,9 +8,9 @@ import { toast } from "sonner";
 
 type Info = { status: string | null; plan: string | null; renewal_period_end: number | string | null; cancel_at_period_end: boolean; manage_url: string };
 
-type Payment = { id: string; created_at: string | number | null; amount: number | null; currency: string; status: string | null; card: string | null };
+type Payment = { url?: string | null; id: string; created_at: string | number | null; amount: number | null; currency: string; status: string | null; card: string | null };
 
-const PLAN_NAMES: Record<string, string> = { plan_kZEv2e9b2AKZI: "Plus · 25 AI uses/month", plan_fmrUm4OGpaGSD: "Plus · 25 AI uses/month", plan_nHSGuYgKRbIQR: "Plus Pro · 50 AI uses/month" };
+const PLAN_NAMES: Record<string, string> = { tier1:"Plus · 25 AI uses/month",tier2:"Plus Pro · 50 AI uses/month", plan_kZEv2e9b2AKZI: "Plus · 25 AI uses/month", plan_fmrUm4OGpaGSD: "Plus · 25 AI uses/month", plan_nHSGuYgKRbIQR: "Plus Pro · 50 AI uses/month" };
 
 const fmtDate = (v: Info["renewal_period_end"]) => {
   if (!v) return "—";
@@ -35,7 +35,12 @@ const ManagePlanPage = () => {
   const [payments, setPayments] = useState<Payment[] | null>(null);
 
   const call = async (action: "get" | "cancel" | "resume") => {
-    const { data, error } = await supabase.functions.invoke("whop-manage", { body: { action } });
+    const { data, error } = await supabase.functions.invoke(stripeMember?"stripe-billing":"whop-manage", { body: { action } });
+    if(stripeMember&&!error){
+      setPayments(data.invoices??[]);
+      if(!data.subscription){setState("none");return null;}
+      return data.subscription as Info;
+    }
     if (error) {
       const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
       if (body?.error === "NO_MEMBERSHIP") { setState("none"); return null; }
@@ -46,9 +51,17 @@ const ManagePlanPage = () => {
 
   useEffect(() => {
     if (!user) return;
-    supabase.from("subscriptions").select("whop_membership_id").eq("user_id",user.id).maybeSingle().then(({data,error})=>{
+    supabase.from("subscriptions").select("whop_membership_id,status").eq("user_id",user.id).maybeSingle().then(({data,error})=>{
     if(error){setState("error");return;}
-    if(!data?.whop_membership_id){setStripeMember(true);setState("ready");return;}
+    if(!data?.whop_membership_id || data?.status!=="active"){
+      setStripeMember(true);
+      supabase.functions.invoke("stripe-billing",{body:{action:"get"}}).then(({data,error})=>{
+        if(error){setState("error");return;}
+        setPayments(data.invoices??[]);
+        setInfo(data.subscription??null);
+        setState(data.subscription?"ready":"none");
+      }).catch(()=>setState("error"));return;
+    }
     call("get").then((d) => { if (d) { setInfo(d); setState("ready"); } }).catch((e) => { console.error(e); setState("error"); });
     supabase.functions.invoke("whop-manage", { body: { action: "payments" } })
       .then(({ data }) => setPayments((data?.payments as Payment[]) ?? []))
@@ -88,7 +101,7 @@ const ManagePlanPage = () => {
             <Button asChild className="rounded-lg"><Link to="/checkout">Get Plus</Link></Button>
           </div>
         )}
-        {state === "ready" && stripeMember && <div className="space-y-4"><p className="text-muted-foreground">Manage your Stripe plan, payment method, receipts and cancellation.</p><Button disabled={busy} onClick={portal}>Open billing portal</Button><Button asChild variant="outline"><Link to="/checkout">View plans</Link></Button></div>}
+        
         {state === "ready" && info && (
           <div className="space-y-8">
             <dl className="divide-y divide-border border-y border-border">
@@ -99,12 +112,12 @@ const ManagePlanPage = () => {
             <div className="flex flex-wrap items-center gap-6">
               {info.cancel_at_period_end
                 ? <Button className="rounded-lg" disabled={busy} onClick={() => act("resume")}>Keep my plan</Button>
-                : info.plan !== "plan_nHSGuYgKRbIQR" && <Button asChild className="rounded-lg"><Link to="/checkout">Upgrade to Plus Pro</Link></Button>}
+                : stripeMember ? <Button className="rounded-lg" disabled={busy} onClick={portal}>Manage payment method / plan</Button> : <p className="text-sm text-muted-foreground">Cancel your legacy plan to switch after your paid period ends.</p>}
               {!info.cancel_at_period_end && (
                 <button type="button" disabled={busy} onClick={() => { if (confirm("Cancel your plan? You keep access until the end of this period.")) act("cancel"); }}
                   className="text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-accent disabled:opacity-50">Cancel plan</button>
               )}
-              <a href={info.manage_url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-accent">Update payment card</a>
+              {stripeMember ? <button type="button" disabled={busy} onClick={portal} className="text-[13px] underline">Update payment card</button> : <a href={info.manage_url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-accent">Update payment card</a>}
             </div>
             <div className="space-y-3">
               <h2 className="text-lg font-medium text-foreground">Billing history</h2>
@@ -114,7 +127,7 @@ const ManagePlanPage = () => {
                 <ul className="divide-y divide-border border-y border-border">
                   {payments.map((p) => (
                     <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3 text-[15px]">
-                      <span className="text-foreground">{fmtDate(p.created_at)}</span>
+                      <span className="text-foreground">{fmtDate(p.created_at)} {p.url && <a className="underline" href={p.url} target="_blank" rel="noreferrer">Invoice</a>}</span>
                       <span className="text-muted-foreground">{p.card ?? ""}</span>
                       <span className="capitalize text-muted-foreground">{p.status?.replace(/_/g, " ") ?? ""}</span>
                       <span className="font-medium text-foreground">{p.amount != null ? new Intl.NumberFormat(undefined, { style: "currency", currency: p.currency.toUpperCase() }).format(p.amount) : "—"}</span>
