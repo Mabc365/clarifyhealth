@@ -21,9 +21,20 @@ export function LaunchCountdown(){
 }
 
 export function AppPreviewImage({name,alt,className=""}:{name:string;alt:string;className?:string}){
-  const [failed,setFailed]=useState(false);
-  useEffect(()=>setFailed(false),[name]);
-  return failed?<div className={`flex min-h-[260px] items-center justify-center border border-border bg-background/60 p-8 text-center ${className}`}><div><Smartphone className="mx-auto h-9 w-9 text-primary"/><p className="mt-4 text-sm text-muted-foreground">App preview coming soon.</p></div></div>:<img src={`/app-previews/${name}.webp`} alt={alt} loading="lazy" decoding="async" onError={()=>setFailed(true)} className={className}/>;
+  const [attempt,setAttempt]=useState(0);
+  const extensions=name==="homepage-screens-transparent"?["webp","png"]:["png","webp","jpg"];
+  useEffect(()=>setAttempt(0),[name]);
+  return attempt>=extensions.length?<div className={`flex min-h-[260px] items-center justify-center border border-border bg-background/60 p-8 text-center ${className}`}><div><Smartphone className="mx-auto h-9 w-9 text-primary"/><p className="mt-4 text-sm text-muted-foreground">App preview coming soon.</p></div></div>:<img src={`/app-previews/${name}.${extensions[attempt]}`} alt={alt} loading="lazy" decoding="async" onError={()=>setAttempt(n=>n+1)} className={className}/>;
+}
+
+function LaunchArtwork(){
+  const [attempt,setAttempt]=useState(0);
+  if(attempt<2)return <img src={`/app-previews/homepage-screens-transparent.${["webp","png"][attempt]}`} alt="Clarify Health Home, Health and Timeline screens." className="mx-auto w-full max-w-[610px] object-contain" decoding="async" loading="lazy" onError={()=>setAttempt(n=>n+1)}/>;
+  return <div className="relative mx-auto flex w-full max-w-[610px] items-center justify-center px-2 py-7" aria-label="Clarify Health iPhone app preview">
+    <AppPreviewImage name="health-light" alt="Health overview screen" className="relative z-0 w-[30%] rounded-[9%] border-[3px] border-[#25282b] shadow-lg sm:border-[5px]"/>
+    <AppPreviewImage name="home-light" alt="Home and daily overview screen" className="relative z-10 -mx-[3%] w-[43%] rounded-[9%] border-[4px] border-[#25282b] shadow-2xl sm:border-[6px]"/>
+    <AppPreviewImage name="timeline-dark" alt="Timeline screen in dark mode" className="relative z-0 w-[30%] rounded-[9%] border-[3px] border-[#25282b] shadow-lg sm:border-[5px]"/>
+  </div>;
 }
 
 export default function AppLaunch({detail=false}:{detail?:boolean}){
@@ -37,7 +48,7 @@ export default function AppLaunch({detail=false}:{detail?:boolean}){
           <div className="mt-8"><LaunchCountdown/></div>
           {!detail&&<Link to="/app" className="primary-action mt-7 inline-flex">Explore the app <ArrowUpRight className="h-4 w-4"/></Link>}
         </div>
-        <figure className="m-0"><AppPreviewImage name="homepage-screens-transparent" alt="Clarify Health iPhone app previews showing Health, Home and Timeline screens in light and dark modes." className="mx-auto w-full max-w-[610px] object-contain"/><figcaption className="mt-3 text-center text-xs text-muted-foreground">App preview · Synthetic demo data</figcaption></figure>
+        <figure className="m-0"><LaunchArtwork/><figcaption className="mt-3 text-center text-xs text-muted-foreground">App preview · Synthetic demo data</figcaption></figure>
       </div>
     </div>
   </section>;
