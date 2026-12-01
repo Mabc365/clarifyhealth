@@ -101,6 +101,7 @@ Deno.serve(async(req)=>{
       customer:a.customer_id,mode:"subscription",line_items:[{price,quantity:1}],
       ui_mode:"form",
       billing_address_collection:"required",
+      customer_update:{address:"auto"},
       phone_number_collection:{enabled:false},
       automatic_tax:{enabled:true},
       payment_method_collection:"always",
