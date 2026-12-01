@@ -79,6 +79,11 @@ const TermsPage = () => (
     </section>
 
     <section>
+      <H2>6A. Paid subscriptions and refunds</H2>
+      <p>Paid subscriptions renew automatically at the disclosed price and billing interval until canceled. You may cancel before the next renewal using your account's Manage Plan page. Cancellation takes effect at the end of the current paid billing period.</p>
+      <p className="mt-2">Subscription fees are generally non-refundable, including unused AI allowances and unused portions of a billing period, except where required by applicable law or for verified duplicate charges, billing errors or unauthorized transactions. Nothing in these terms limits your statutory rights. Contact us using the address below for billing assistance.</p>
+    </section>
+    <section>
       <H2>7. No warranty — "as is"</H2>
       <p>
         THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER
