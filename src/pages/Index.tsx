@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Smartphone } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import AppLaunch from "@/components/AppLaunch";
 import PageMeta from "@/components/PageMeta";
 import { useLanguage } from "@/contexts/LanguageContext";
 import heroImage from "@/assets/clarify-hero-consultation.jpg";
@@ -39,8 +40,11 @@ const Index = () => {
           <Link to="/topics" className="primary-action mt-8">
             {t("home.ctaTopics")} <ArrowUpRight className="h-4 w-4" />
           </Link>
+          <Link to="/app" className="mt-5 inline-flex items-center gap-2 text-sm text-primary-foreground underline underline-offset-4">iPhone app · December 11 <ArrowUpRight className="h-4 w-4"/></Link>
         </div>
       </section>
+
+      <AppLaunch />
 
       <section className="px-6 py-20 md:py-56" aria-label="Introducing Clarify Health">
         <div className="mx-auto max-w-[820px] text-center">
@@ -112,23 +116,6 @@ const Index = () => {
         </div>
       </section>
 
-      <section className="bg-secondary px-6 py-20 md:py-40" aria-labelledby="app-title">
-        <div className="mx-auto max-w-[1100px]">
-          <div className="grid gap-16 md:grid-cols-[1fr_0.9fr] md:items-end">
-            <div>
-              <p className="micro-label flex items-center gap-2 text-accent"><Smartphone className="h-4 w-4" /> iOS app · June 30</p>
-              <h2 id="app-title" className="mt-8 max-w-[680px] text-[32px] font-medium leading-[1.12] text-foreground md:text-[62px]">Track your health. Understand what changed.</h2>
-            </div>
-            <div className="border-y border-border">
-              {["Syncs with Apple Health and Android equivalents", "Explains trends, vitals, and changes clearly", "Keeps visit notes ready when you need them"].map((item, index) => (
-                <p key={item} className="grid grid-cols-[38px_1fr] border-b border-border py-5 text-[14px] text-foreground last:border-b-0">
-                  <span className="micro-label text-accent">0{index + 1}</span>{item}
-                </p>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
 
       <section className="bg-background px-6 py-20 text-center md:py-52">
         <div className="mx-auto max-w-[880px]">

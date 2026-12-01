@@ -10,6 +10,7 @@ import Footer from "@/components/Footer";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
 
 import Index from "./pages/Index";
+const MobileAppPage = lazy(() => import("./pages/MobileAppPage"));
 const TopicsIndex = lazy(() => import("./pages/TopicsIndex"));
 const TopicPage = lazy(() => import("./pages/TopicPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
@@ -90,6 +91,7 @@ const App = () => (
             <Suspense fallback={<PageFallback />}>
               <Routes>
               <Route path="/" element={<Index />} />
+              <Route path="/app" element={<MobileAppPage />} />
               <Route path="/topics" element={<TopicsIndex />} />
               <Route path="/topics/:id" element={<TopicPage />} />
               <Route path="/ask" element={<Navigate to="/topics" replace />} />
