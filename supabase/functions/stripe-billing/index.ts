@@ -80,7 +80,7 @@ Deno.serve(async(req)=>{
     if(a.checkout_session_id){
       const old=await stripe.checkout.sessions.retrieve(a.checkout_session_id);
       if(old.status==="open"){
-        if(a.checkout_tier===body.tier && old.client_secret && old.ui_mode==="embedded_page") return json({clientSecret:old.client_secret,publishableKey:pk});
+        if(a.checkout_tier===body.tier && old.client_secret && String(old.ui_mode)==="form") return json({client_secret:old.client_secret,publishableKey:pk});
         return json({error:"CHECKOUT_ALREADY_OPEN"},409);
       }
       if(old.status==="complete" && old.subscription){
@@ -99,14 +99,18 @@ Deno.serve(async(req)=>{
     // Stable idempotency key prevents concurrent duplicate sessions. Do not add clinical metadata.
     const session=await stripe.checkout.sessions.create({
       customer:a.customer_id,mode:"subscription",line_items:[{price,quantity:1}],
-      integration_identifier:"clarify-embedded-vmqpzjra",
-      ui_mode:"embedded_page",
-      return_url:site()+"/checkout/return?session_id={CHECKOUT_SESSION_ID}",
-      redirect_on_completion:"if_required",
-      billing_address_collection:"auto",
+      ui_mode:"form",
+      billing_address_collection:"required",
+      phone_number_collection:{enabled:false},
+      automatic_tax:{enabled:true},
+      payment_method_collection:"always",
+      submit_type:"auto",
+      name_collection:{individual:{enabled:true,optional:true}},
+      saved_payment_method_options:{payment_method_save:"enabled"},
+      integration_identifier:"custom_embedded_web_0001",
     },{idempotencyKey:"clarify-sandbox-checkout-"+a.checkout_key});
     const {error:save}=await admin.from("stripe_billing_accounts").update({checkout_session_id:session.id}).eq("user_id",user.id).eq("checkout_key",a.checkout_key);
     if(save) throw save;
-    return json({clientSecret:session.client_secret,publishableKey:pk});
+    return json({client_secret:session.client_secret,publishableKey:pk});
   } catch { return json({error:"BILLING_UNAVAILABLE"},503); }
 });
