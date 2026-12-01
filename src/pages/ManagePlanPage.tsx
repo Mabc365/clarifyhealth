@@ -23,6 +23,15 @@ const ManagePlanPage = () => {
   const [info, setInfo] = useState<Info | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "none" | "error">("loading");
   const [busy, setBusy] = useState(false);
+  const [stripeMember,setStripeMember]=useState(false);
+  const portal=async()=>{
+    setBusy(true);
+    try{
+      const {data,error}=await supabase.functions.invoke("stripe-billing",{body:{action:"portal"}});
+      if(error||!data?.url)throw new Error("Portal unavailable");
+      window.location.assign(data.url);
+    }catch{toast.error("Billing portal is unavailable.");}finally{setBusy(false);}
+  };
   const [payments, setPayments] = useState<Payment[] | null>(null);
 
   const call = async (action: "get" | "cancel" | "resume") => {
@@ -37,10 +46,14 @@ const ManagePlanPage = () => {
 
   useEffect(() => {
     if (!user) return;
+    supabase.from("subscriptions").select("whop_membership_id").eq("user_id",user.id).maybeSingle().then(({data,error})=>{
+    if(error){setState("error");return;}
+    if(!data?.whop_membership_id){setStripeMember(true);setState("ready");return;}
     call("get").then((d) => { if (d) { setInfo(d); setState("ready"); } }).catch((e) => { console.error(e); setState("error"); });
     supabase.functions.invoke("whop-manage", { body: { action: "payments" } })
       .then(({ data }) => setPayments((data?.payments as Payment[]) ?? []))
       .catch(() => setPayments([]));
+    });
   }, [user]);
 
   const act = async (action: "cancel" | "resume") => {
@@ -75,6 +88,7 @@ const ManagePlanPage = () => {
             <Button asChild className="rounded-lg"><Link to="/checkout">Get Plus</Link></Button>
           </div>
         )}
+        {state === "ready" && stripeMember && <div className="space-y-4"><p className="text-muted-foreground">Manage your Stripe plan, payment method, receipts and cancellation.</p><Button disabled={busy} onClick={portal}>Open billing portal</Button><Button asChild variant="outline"><Link to="/checkout">View plans</Link></Button></div>}
         {state === "ready" && info && (
           <div className="space-y-8">
             <dl className="divide-y divide-border border-y border-border">

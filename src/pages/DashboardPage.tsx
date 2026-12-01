@@ -26,8 +26,8 @@ const DashboardPage = () => {
     supabase.from("subscriptions").select("tier,status").eq("user_id", user.id).maybeSingle()
       .then(async ({ data }) => {
         if (data?.status === "active") { setTier(data.tier); return; }
-        // Webhooks are off — recover missed purchases by checking Whop directly.
-        const { error } = await supabase.functions.invoke("whop-verify").catch(() => ({ error: true }));
+        // Recover missed Stripe events via authenticated reconciliation.
+        const { error } = await supabase.functions.invoke("stripe-billing",{body:{action:"verify"}}).catch(() => ({ error: true }));
         if (error) return;
         const { data: sub } = await supabase.from("subscriptions").select("tier,status").eq("user_id", user.id).maybeSingle();
         if (sub?.status === "active") setTier(sub.tier);

@@ -36,6 +36,12 @@ Deno.serve(async (req) => {
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
+    // Do not orphan a recurring billing account. Resolve it before deleting the user.
+    const {data:billingAccount,error:billingError}=await admin.from("stripe_billing_accounts").select("customer_id").eq("user_id",userId).maybeSingle();
+    const {data:legacy,error:legacyError}=await admin.from("subscriptions").select("whop_membership_id,status").eq("user_id",userId).maybeSingle();
+    if(billingError||legacyError||billingAccount||legacy?.whop_membership_id){
+      return new Response(JSON.stringify({error:"Please contact billing support to resolve your subscription before deleting your account."}),{status:409,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    }
     // Best-effort delete recordings in storage under this user's folder.
     try {
       const { data: files } = await admin.storage.from("recordings").list(userId);

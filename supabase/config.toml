@@ -4,3 +4,8 @@ project_id = "dojcuaoydegwqrzldtmp"
 verify_jwt = true
 [functions.whop-webhook]
 verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+[functions.stripe-billing]
+verify_jwt = false

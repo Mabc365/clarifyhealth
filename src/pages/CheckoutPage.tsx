@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { useSearchParams, Link, useNavigate } from "react-router-dom";
-import { Checkout, CheckoutElement, WhopElements } from "@whop/elements-react";
-import { loadWhop } from "@whop/elements";
+import { useSearchParams, Link } from "react-router-dom";
+import { supabase } from "@/lib/supabase";
+import { toast } from "sonner";
 import PageMeta from "@/components/PageMeta";
 import { useAuth } from "@/hooks/useAuth";
 
 const PLANS = {
-  tier1: { id: "plan_kZEv2e9b2AKZI", name: "Plus", price: "$10/mo", uses: "25 AI uses per month" },
-  tier2: { id: "plan_nHSGuYgKRbIQR", name: "Plus Pro", price: "$20/mo", uses: "50 AI uses per month" },
+  tier1: { name: "Plus", price: "$10/mo", uses: "25 AI uses per month" },
+  tier2: { name: "Plus Pro", price: "$20/mo", uses: "50 AI uses per month" },
 } as const;
 
 type Tier = keyof typeof PLANS;
@@ -18,7 +18,21 @@ const CheckoutPage = () => {
   const [tier, setTier] = useState<Tier>(initial);
   const plan = PLANS[tier];
   const { user, loading } = useAuth();
-  const navigate = useNavigate();
+  const [busy,setBusy]=useState(false);
+  const checkout=async()=>{
+    setBusy(true);
+    try {
+      const {data,error}=await supabase.functions.invoke("stripe-billing",{body:{action:"checkout",tier}});
+      if(error || !data?.url) {
+        const result=await (error as {context?:Response})?.context?.json().catch(()=>null);
+        if(["LEGACY_ACTIVE","EXISTING_SUBSCRIPTION"].includes(result?.error)) { toast.error("Manage your current plan before starting another subscription."); return; }
+        if(result?.error==="CHECKOUT_ALREADY_OPEN"){toast.error("You already have an open checkout. Complete or let it expire before changing plans.");return;}
+        throw new Error("Checkout unavailable");
+      }
+      window.location.assign(data.url);
+    } catch {toast.error("Checkout is unavailable. Please try again later.");}
+    finally {setBusy(false);}
+  };
 
   return (
     <>
@@ -62,29 +76,19 @@ const CheckoutPage = () => {
             {loading ? null : !user ? (
               <p className="rounded-lg border border-border p-5 text-[14px] text-foreground">
                 Please <Link to="/login" className="text-primary underline underline-offset-4">log in</Link> or{" "}
-                <Link to="/signup" className="text-primary underline underline-offset-4">create an account</Link> first. Use the same email at checkout so your plan unlocks.
+                <Link to="/signup" className="text-primary underline underline-offset-4">create an account</Link> first. Your subscription will be linked to your account.
               </p>
             ) : (
             <>
-            <p className="mb-4 text-[13px] text-muted-foreground">Use <strong>{user.email}</strong> at checkout so your plan unlocks automatically.</p>
-            <WhopElements elements={loadWhop()}>
-              <Checkout
-                key={plan.id}
-                plan={plan.id}
-                returnUrl={`${window.location.origin}/checkout/return`}
-                onComplete={() => {
-                  navigate("/checkout/return"); // access is unlocked by the webhook
-                }}
-              >
-                <CheckoutElement />
-              </Checkout>
-            </WhopElements>
+            <button type="button" onClick={checkout} disabled={busy} className="w-full rounded-lg bg-primary px-5 py-3 font-medium text-primary-foreground disabled:opacity-50">{busy?"Opening checkout…":"Continue to secure checkout"}</button>
+            <p className="mt-3 text-sm text-muted-foreground">Monthly automatic renewal. Cancel before the next billing date. <Link className="underline" to="/legal/terms">Subscription and refund terms</Link>.</p>
+            <Link to="/manage-plan" className="mt-3 block text-sm underline">Already subscribed? Manage your plan</Link>
             </>
             )}
           </div>
 
           <p className="mt-6 text-[12px] leading-relaxed text-muted-foreground">
-            Payments are processed securely by Whop. Cancel anytime. Clarify
+            Payments are processed securely by Stripe. Cancel anytime. Clarify
             Health is an educational project and does not provide medical
             advice — always talk to your doctor about your health.
           </p>
