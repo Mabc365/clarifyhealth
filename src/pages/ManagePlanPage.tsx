@@ -6,11 +6,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
-type Info = { status: string | null; plan: string | null; renewal_period_end: number | string | null; cancel_at_period_end: boolean; manage_url: string };
+type Info = { status: string | null; plan: string | null; renewal_period_end: number | string | null; cancel_at_period_end: boolean; legacy?: boolean };
 
 type Payment = { url?: string | null; id: string; created_at: string | number | null; amount: number | null; currency: string; status: string | null; card: string | null };
 
-const PLAN_NAMES: Record<string, string> = { tier1:"Plus · 25 AI uses/month",tier2:"Plus Pro · 50 AI uses/month", plan_kZEv2e9b2AKZI: "Plus · 25 AI uses/month", plan_fmrUm4OGpaGSD: "Plus · 25 AI uses/month", plan_nHSGuYgKRbIQR: "Plus Pro · 50 AI uses/month" };
+const PLAN_NAMES: Record<string, string> = { tier1:"Plus · 25 AI uses/month",tier2:"Plus Pro · 50 AI uses/month" };
 
 const fmtDate = (v: Info["renewal_period_end"]) => {
   if (!v) return "—";
@@ -23,7 +23,6 @@ const ManagePlanPage = () => {
   const [info, setInfo] = useState<Info | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "none" | "error">("loading");
   const [busy, setBusy] = useState(false);
-  const [stripeMember,setStripeMember]=useState(false);
   const portal=async()=>{
     setBusy(true);
     try{
@@ -35,8 +34,8 @@ const ManagePlanPage = () => {
   const [payments, setPayments] = useState<Payment[] | null>(null);
 
   const call = async (action: "get" | "cancel" | "resume") => {
-    const { data, error } = await supabase.functions.invoke(stripeMember?"stripe-billing":"whop-manage", { body: { action } });
-    if(stripeMember&&!error){
+    const { data, error } = await supabase.functions.invoke("stripe-billing", { body: { action } });
+    if(!error){
       setPayments(data.invoices??[]);
       if(!data.subscription){setState("none");return null;}
       return data.subscription as Info;
@@ -46,34 +45,29 @@ const ManagePlanPage = () => {
       if (body?.error === "NO_MEMBERSHIP") { setState("none"); return null; }
       throw error;
     }
-    return data as Info;
+    return null;
   };
 
   useEffect(() => {
-    if (!user) return;
-    supabase.from("subscriptions").select("whop_membership_id,status").eq("user_id",user.id).maybeSingle().then(({data,error})=>{
-    if(error){setState("error");return;}
-    if(!data?.whop_membership_id || data?.status!=="active"){
-      setStripeMember(true);
-      supabase.functions.invoke("stripe-billing",{body:{action:"get"}}).then(({data,error})=>{
-        if(error){setState("error");return;}
-        setPayments(data.invoices??[]);
-        setInfo(data.subscription??null);
-        setState(data.subscription?"ready":"none");
-      }).catch(()=>setState("error"));return;
-    }
-    call("get").then((d) => { if (d) { setInfo(d); setState("ready"); } }).catch((e) => { console.error(e); setState("error"); });
-    supabase.functions.invoke("whop-manage", { body: { action: "payments" } })
-      .then(({ data }) => setPayments((data?.payments as Payment[]) ?? []))
-      .catch(() => setPayments([]));
-    });
-  }, [user]);
+    if(!user)return;
+    let disposed=false;
+    setState("loading");setInfo(null);setPayments(null);
+    supabase.functions.invoke("stripe-billing",{body:{action:"get"}}).then(({data,error})=>{
+      if(disposed)return;
+      if(error){setState("error");return;}
+      setPayments(data.invoices??[]);
+      setInfo(data.subscription??null);
+      setState(data.subscription?"ready":"none");
+    }).catch(()=>{if(!disposed)setState("error");});
+    return()=>{disposed=true;};
+  },[user]);
 
   const act = async (action: "cancel" | "resume") => {
     setBusy(true);
     try {
       const d = await call(action);
-      if (d) setInfo(d);
+      if (!d) throw new Error("No subscription");
+      setInfo(d);
       toast.success(action === "cancel" ? "Your plan will end at the end of this period." : "Your plan will keep renewing.");
     } catch (e) {
       console.error(e);
@@ -110,14 +104,14 @@ const ManagePlanPage = () => {
               <div className="flex justify-between py-4"><dt className="text-muted-foreground">{info.cancel_at_period_end ? "Ends on" : "Renews on"}</dt><dd className="font-medium text-foreground">{fmtDate(info.renewal_period_end)}</dd></div>
             </dl>
             <div className="flex flex-wrap items-center gap-6">
-              {info.cancel_at_period_end
-                ? <Button className="rounded-lg" disabled={busy} onClick={() => act("resume")}>Keep my plan</Button>
-                : stripeMember ? <Button className="rounded-lg" disabled={busy} onClick={portal}>Manage payment method / plan</Button> : <p className="text-sm text-muted-foreground">Cancel your legacy plan to switch after your paid period ends.</p>}
+              {info.cancel_at_period_end && !info.legacy && <Button className="rounded-lg" disabled={busy} onClick={() => act("resume")}>Keep my plan</Button>}
+              {!info.legacy && <Button className="rounded-lg" disabled={busy} onClick={portal}>Manage payment method / plan</Button>}
+              {info.legacy && <p className="text-sm text-muted-foreground">You can switch to a new plan after your existing paid period ends. For other billing questions, contact support.</p>}
               {!info.cancel_at_period_end && (
                 <button type="button" disabled={busy} onClick={() => { if (confirm("Cancel your plan? You keep access until the end of this period.")) act("cancel"); }}
                   className="text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-accent disabled:opacity-50">Cancel plan</button>
               )}
-              {stripeMember ? <button type="button" disabled={busy} onClick={portal} className="text-[13px] underline">Update payment card</button> : <a href={info.manage_url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-accent">Update payment card</a>}
+              {!info.legacy && <button type="button" disabled={busy} onClick={portal} className="text-[13px] underline">Update payment card</button>}
             </div>
             <div className="space-y-3">
               <h2 className="text-lg font-medium text-foreground">Billing history</h2>

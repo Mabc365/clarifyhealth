@@ -1,7 +1,7 @@
 import Stripe from "npm:stripe@23.2.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 export const cors = {
-  "Access-Control-Allow-Origin": Deno.env.get("STRIPE_APP_ORIGIN") ?? "http://localhost:5173",
+  "Access-Control-Allow-Origin": Deno.env.get("STRIPE_APP_ORIGIN") ?? "https://clarifyhealth.co",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -34,7 +34,7 @@ export function publishableKey() {
  return key;
 }
 export function site() {
-  const origin=Deno.env.get("STRIPE_APP_ORIGIN");
+  const origin=Deno.env.get("STRIPE_APP_ORIGIN") ?? "https://clarifyhealth.co";
   if (!origin) throw new Error("Missing app origin");
   const u=new URL(origin);
   if(u.origin!==origin || (u.protocol!=="https:" && !["localhost","127.0.0.1"].includes(u.hostname))) throw new Error("Invalid app origin");

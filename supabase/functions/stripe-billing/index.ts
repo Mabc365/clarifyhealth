@@ -8,11 +8,29 @@ Deno.serve(async(req)=>{
     const body=await req.json();
     const admin=db();
     let a=await account(user.id);
+    // Preserve a prior paid membership without exposing another checkout provider.
+    if(!a?.customer_id && await legacyActive(user.id)){
+      if(body.action==="get" || body.action==="cancel"){
+        const {data:legacy,error:legacyError}=await admin.from("subscriptions").select("whop_membership_id,tier,status").eq("user_id",user.id).single();
+        if(legacyError || !legacy?.whop_membership_id)return json({error:"BILLING_REVIEW"},409);
+        const key=Deno.env.get("WHOP_API_KEY");
+        if(!key)return json({error:"CONTACT_SUPPORT"},409);
+        const endpoint="https://api.whop.com/api/v1/memberships/"+encodeURIComponent(legacy.whop_membership_id);
+        const headers={Authorization:"Bearer "+key,"Content-Type":"application/json"};
+        const result=await fetch(body.action==="cancel"?endpoint+"/cancel":endpoint,body.action==="cancel"?{method:"POST",headers,body:JSON.stringify({cancellation_mode:"at_period_end"})}:{headers});
+        if(!result.ok)return json({error:"CONTACT_SUPPORT"},409);
+        const member=await result.json();
+        return json({subscription:{status:legacy.status,plan:legacy.tier,cancel_at_period_end:body.action==="cancel"||!!member.cancel_at_period_end,renewal_period_end:member.renewal_period_end??member.current_period_end??null,legacy:true},invoices:[]});
+      }
+      if(body.action==="checkout")return json({error:"LEGACY_ACTIVE"},409);
+      if(body.action==="verify")return json({synced:false});
+      return json({error:"CONTACT_SUPPORT"},409);
+    }
     if(body.action==="get" && !a?.customer_id) return json({subscription:null,invoices:[]});
     if(body.action==="verify" && !a?.customer_id) return json({synced:false});
     const stripe=billing();
     if(["get","cancel","resume"].includes(body.action)){
-      if(!a?.customer_id) return json({subscription:null,invoices:[]});
+      if(!a?.customer_id) return body.action==="get"?json({subscription:null,invoices:[]}):json({error:"NO_MEMBERSHIP"},404);
       const subs=await stripe.subscriptions.list({customer:a.customer_id,status:"all",limit:100});
       if(subs.has_more) return json({error:"BILLING_REVIEW"},409);
       const current=subs.data.filter(s=>!["canceled","incomplete_expired"].includes(s.status));
