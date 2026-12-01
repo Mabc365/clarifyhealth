@@ -12,21 +12,32 @@ const PLANS = {
 
 type Tier = keyof typeof PLANS;
 
-type EmbeddedCheckout = { mount: (node: HTMLElement) => void; destroy: () => void };
-type StripeFactory = (key:string)=>{initEmbeddedCheckout:(options:{fetchClientSecret:()=>Promise<string>;onComplete:()=>void})=>Promise<EmbeddedCheckout>};
+const appearance = {
+  theme: "stripe", labels: "auto", inputs: "spaced",
+  variables: { borderRadius:"4px",colorBackground:"#ffffff",colorDanger:"#fe341b",
+    colorPrimary:"#0f383e",colorSuccess:"#17803b",colorText:"#0d1515",
+    fontFamily:"Inter",fontSizeBase:"16px",spacingUnit:"4px" }
+} as const;
+
+type FormResult = {type:"success";session?:{status?:string}} | {type:"error";error?:{message?:string}};
+type CheckoutForm = {mount:(node:HTMLElement)=>void;destroy:()=>void;on:(event:"confirm",handler:(event:unknown)=>void)=>void};
+type FormSdk = {createForm:(options:{layout:"expanded"})=>CheckoutForm;loadActions:()=>Promise<
+  {type:"success";actions:{confirm:(options:{formConfirmEvent:unknown;returnUrl:string;redirect:"if_required"})=>Promise<FormResult>}} |
+  {type:"error";error?:{message?:string}}>};
+type StripeFactory = (key:string)=>{initCheckoutFormSdk:(options:{clientSecret:string;appearance:typeof appearance})=>FormSdk};
 let stripeLoader:Promise<StripeFactory>|undefined;
 function loadStripeJs():Promise<StripeFactory>{
- const existing=(window as Window & {Stripe?:StripeFactory}).Stripe;
- if(existing)return Promise.resolve(existing);
- if(!stripeLoader)stripeLoader=new Promise((resolve,reject)=>{
-   const script=document.createElement("script");
-   script.src="https://js.stripe.com/v3/";
-   script.async=true;
-   script.onload=()=>{const stripe=(window as Window & {Stripe?:StripeFactory}).Stripe; if(stripe)resolve(stripe);else reject(new Error("Stripe failed to load"));};
-   script.onerror=()=>{script.remove();stripeLoader=undefined;reject(new Error("Stripe failed to load"));};
-   document.head.appendChild(script);
- });
- return stripeLoader;
+  const getStripe=()=>(window as Window & {Stripe?:StripeFactory}).Stripe;
+  const existing=getStripe();
+  if(existing)return Promise.resolve(existing);
+  if(!stripeLoader) stripeLoader=new Promise((resolve,reject)=>{
+    const script=document.querySelector<HTMLScriptElement>('script[src="https://js.stripe.com/dahlia/stripe.js"]');
+    if(!script){reject(new Error("Stripe.js script is missing"));return;}
+    script.addEventListener("load",()=>{const stripe=getStripe();if(stripe)resolve(stripe);else reject(new Error("Stripe failed to load"));},{once:true});
+    script.addEventListener("error",()=>reject(new Error("Stripe failed to load")),{once:true});
+    const stripe=getStripe();if(stripe)resolve(stripe);
+  });
+  return stripeLoader;
 }
 const CheckoutPage = () => {
   const [params] = useSearchParams();
@@ -40,25 +51,46 @@ const CheckoutPage = () => {
   useEffect(()=>{
     if(!embedded)return;
     let disposed=false;
-    let instance:EmbeddedCheckout|undefined;
-    loadStripeJs().then(factory=>factory(embedded.publishableKey).initEmbeddedCheckout({
-      fetchClientSecret:async()=>embedded.clientSecret,
-      onComplete:()=>window.location.assign("/checkout/return")
-    })).then(result=>{if(disposed||!mount.current){result.destroy();return;}instance=result;result.mount(mount.current);}).catch(()=>{if(!disposed){setEmbedded(null);setCheckoutError("The secure payment form could not load. Please retry.");}});
-    return()=>{disposed=true;instance?.destroy();};
+    let form:CheckoutForm|undefined;
+    let confirming=false;
+    const mountForm=async()=>{
+      const factory=await loadStripeJs();
+      if(disposed||!mount.current)return;
+      const sdk=factory(embedded.publishableKey).initCheckoutFormSdk({clientSecret:embedded.clientSecret,appearance});
+      form=sdk.createForm({layout:"expanded"});
+      const loaded=sdk.loadActions();
+      form.on("confirm",async(event)=>{
+        if(disposed||confirming)return;
+        confirming=true;
+        setCheckoutError("");
+        try {
+          const result=await loaded;
+          if(result.type!=="success")throw new Error("Payment form unavailable");
+          const confirmed=await result.actions.confirm({formConfirmEvent:event,returnUrl:window.location.origin+"/checkout/return",redirect:"if_required"});
+          if(confirmed.type==="error"){if(!disposed)setCheckoutError(confirmed.error?.message??"Payment could not be confirmed.");return;}
+          if(!disposed)window.location.assign("/checkout/return");
+        } catch {if(!disposed)setCheckoutError("Payment could not be confirmed. Check your plan before retrying.");}
+        finally {confirming=false;}
+      });
+      form.mount(mount.current);
+      const result=await loaded;
+      if(result.type!=="success")throw new Error("Payment form unavailable");
+    };
+    mountForm().catch(()=>{if(!disposed){setEmbedded(null);setCheckoutError("The secure payment form could not load. Please retry.");}});
+    return()=>{disposed=true;form?.destroy();};
   },[embedded]);
   const checkout=async()=>{
     setBusy(true);
     setCheckoutError("");
     try {
       const {data,error}=await supabase.functions.invoke("stripe-billing",{body:{action:"checkout",tier}});
-      if(error || !data?.clientSecret || !data?.publishableKey) {
+      if(error || !data?.client_secret || !data?.publishableKey) {
         const result=await (error as {context?:Response})?.context?.json().catch(()=>null);
         if(["LEGACY_ACTIVE","EXISTING_SUBSCRIPTION"].includes(result?.error)) { toast.error("Manage your current plan before starting another subscription."); return; }
         if(result?.error==="CHECKOUT_ALREADY_OPEN"){toast.error("You already have an open checkout. Complete or let it expire before changing plans.");return;}
         throw new Error("Checkout unavailable");
       }
-      setEmbedded({clientSecret:data.clientSecret,publishableKey:data.publishableKey});
+      setEmbedded({clientSecret:data.client_secret,publishableKey:data.publishableKey});
     } catch {setCheckoutError("Payment setup is not available yet. Please try again later.");}
     finally {setBusy(false);}
   };
@@ -110,7 +142,7 @@ const CheckoutPage = () => {
               </p>
             ) : (
             <>
-            {embedded ? <div ref={mount} className="min-h-[360px] w-full" aria-label="Secure Stripe payment form" /> : <button type="button" onClick={checkout} disabled={busy} className="w-full rounded-lg bg-primary px-5 py-3 font-medium text-primary-foreground disabled:opacity-50">{busy?"Loading secure payment…":"Continue to payment"}</button>}
+            {embedded ? <div id="checkout-form" ref={mount} className="min-h-[360px] w-full" aria-label="Secure Stripe payment form" /> : <button type="button" onClick={checkout} disabled={busy} className="w-full rounded-lg bg-primary px-5 py-3 font-medium text-primary-foreground disabled:opacity-50">{busy?"Loading secure payment…":"Continue to payment"}</button>}
             {checkoutError && <p role="alert" className="mt-3 text-sm text-muted-foreground">{checkoutError}</p>}
             <p className="mt-3 text-sm text-muted-foreground">Monthly automatic renewal. Cancel before the next billing date. <Link className="underline" to="/legal/terms">Subscription and refund terms</Link>.</p>
             <Link to="/manage-plan" className="mt-3 block text-sm underline">Already subscribed? Manage your plan</Link>
