@@ -36,7 +36,7 @@ function loadStripeJs():Promise<StripeFactory>{
     script.addEventListener("load",()=>{const stripe=getStripe();if(stripe)resolve(stripe);else reject(new Error("Stripe failed to load"));},{once:true});
     script.addEventListener("error",()=>reject(new Error("Stripe failed to load")),{once:true});
     const stripe=getStripe();if(stripe)resolve(stripe);
-  });
+  }).catch((error)=>{stripeLoader=undefined;throw error;});
   return stripeLoader;
 }
 const CheckoutPage = () => {
