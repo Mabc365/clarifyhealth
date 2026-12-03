@@ -16,7 +16,7 @@ const appearance = {
   theme: "stripe", labels: "auto", inputs: "spaced",
   variables: { borderRadius:"4px",colorBackground:"#ffffff",colorDanger:"#fe341b",
     colorPrimary:"#0f383e",colorSuccess:"#17803b",colorText:"#0d1515",
-    fontFamily:"Inter",fontSizeBase:"16px",spacingUnit:"4px" }
+    fontFamily: 'Open Sans',fontSizeBase:"16px",spacingUnit:"4px" }
 } as const;
 
 type FormResult = {type:"success";session?:{status?:string}} | {type:"error";error?:{message?:string}};
