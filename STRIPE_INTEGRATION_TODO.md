@@ -20,7 +20,7 @@ No placeholder Stripe Price IDs or payment modes were introduced in this change.
 
 ## Configured Parameters
 
-The preexisting Checkout Session call already matches all Studio field intents. **No Checkout Session parameters were changed or removed.** Customer mapping, the validated tier Price ID, idempotency, and current security checks are preserved.
+The Checkout Session call matches the latest Studio field intents. Removed the previously configured `saved_payment_method_options: {payment_method_save:"enabled"}` because it is now unset. Customer mapping, the validated tier Price ID, idempotency, and current security checks are preserved.
 
 **Files containing these parameters:**
 - [Checkout Session endpoint](supabase/functions/stripe-billing/index.ts)
@@ -36,12 +36,11 @@ The preexisting Checkout Session call already matches all Studio field intents. 
 | payment_method_collection | `always` |
 | submit_type | `auto` |
 | name_collection | `{individual:{enabled:true,optional:true}}` |
-| saved_payment_method_options | `{payment_method_save:"enabled"}` |
 | integration_identifier | `custom_embedded_web_0001` |
 | customer | Existing authenticated customer mapping (retained) |
 | customer_update | `{address:"auto"}` (retained for billing address updates) |
 
-No parameters removed; no parameter conflicts identified from these fields.
+Removed `saved_payment_method_options` (previous value above); no other parameter conflicts identified.
 
 ## Client-side Setup
 
@@ -52,7 +51,7 @@ No parameters removed; no parameter conflicts identified from these fields.
 
 The client already loads Stripe.js directly from `https://js.stripe.com/dahlia/stripe.js`, initializes `initCheckoutFormSdk` with the authenticated endpoint's client secret and publishable key, creates an expanded form, mounts it in `#checkout-form`, and wires the confirm event. The existing API endpoint returns JSON with `client_secret` and `publishableKey`, not a redirect. The checkout is connected to Supabase Edge Functions instead of an invented Express endpoint.
 
-Checkout Studio appearance remains as supplied: `theme: stripe`, `labels: auto`, `inputs: spaced`; Inter font, 16px base, 4px radius/spacing, `#ffffff` background, `#0f383e` primary, `#fe341b` danger, `#17803b` success and `#0d1515` text.
+Checkout Studio appearance: `theme: stripe`, `labels: floating`, `inputs: condensed`; Noto Sans font, 16px base, 4px radius/spacing, `#ffffff` background, `#0570de` primary, `#df1b41` danger, `#00c853` success and `#30313d` text.
 
 **Change in this branch:** Stripe.js initialization can retry if loading previously failed, avoiding a cached rejected Promise. All existing auth, subscription, payment-form confirmation and return logic is preserved.
 
@@ -68,10 +67,10 @@ The server uses Stripe's API version `2026-11-18.endive` and Stripe server SDK `
 2. Configure and verify Supabase project secrets for the appropriate test/live environment: `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_BILLING_MODE`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_PLUS_PRO_PRICE_ID`, `STRIPE_APP_ORIGIN`. Keep private keys server-side. Vite browser-facing environment variables must use `VITE_`, but this implementation returns only the publishable key from the authenticated server endpoint.
 3. Verify required database tables, webhook signature validation, and Edge Function deployments in an isolated **test** Supabase project with Stripe test-mode credentials. Do not connect Stripe test payments to the live medical-user database.
 4. In Stripe test mode, use Stripe's published test cards (for example `4242 4242 4242 4242` with a future expiry and any valid CVC) and Stripe's documented declined-card and authentication scenarios. Never use real card data for testing.
-5. Test Plus and Plus Pro, payment failures, SCA authentication, automatic tax billing addresses, saved payment method options, double-submit and idempotency, canceled and retried sessions, webhooks, renewals, cancellations, invoice history, old Whop subscribers and entitlement gating.
+5. Test Plus and Plus Pro, payment failures, SCA authentication, automatic tax billing addresses, double-submit and idempotency, canceled and retried sessions, webhooks, renewals, cancellations, invoice history, old Whop subscribers and entitlement gating.
 6. Verify any incompatible previously open Checkout Sessions are handled without creating duplicate subscriptions. Ensure the Checkout Form SDK works in Safari and that Apple Pay eligibility, domain registration, and browser requirements are met.
 7. Review fulfillment, refund and customer-support processes, invoice/order tracking, subscriber privacy, and account-deletion workflows before merchant-approved live activation. Do not rely solely on the browser success state to grant paid access.
 
-No live transactions were initiated, and no payment credentials were read or modified. This branch should be reviewed and tested before merging. The instructions here are the single source of truth for remaining setup.
+No live transactions were initiated, and no payment credentials were read or modified. The latest configuration is committed to main; verify the frontend deployment and test the updated Edge Function in sandbox. The instructions here are the single source of truth for remaining setup.
 
 Resources: https://support.stripe.com and https://docs.stripe.com/mcp
