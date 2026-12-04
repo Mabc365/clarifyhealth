@@ -55,24 +55,24 @@ No `.env` key file was created or committed. Existing secrets are intentionally 
 
 The Checkout Form SDK remains inside the current React page. It uses the authenticated Supabase Edge Function's `client_secret` and `publishableKey` JSON response, initializes `initCheckoutFormSdk`, creates and mounts the expanded Stripe-hosted form in `#checkout-form`, and confirms with the previously working `returnUrl`.
 
-Appearance is now **exactly** the requested Studio configuration:
+Appearance overrides the Studio defaults at the user's request to match Clarify Health:
 
 | Appearance property | Value |
 |---|---|
 | `theme` | `stripe` |
 | `labels` | `auto` |
 | `inputs` | `condensed` |
-| `borderRadius` | `4px` |
-| `colorBackground` | `#ffffff` |
-| `colorDanger` | `#df1b41` |
-| `colorPrimary` | `#0570de` |
-| `colorSuccess` | `#00c853` |
-| `colorText` | `#30313d` |
-| `fontFamily` | `Be Vietnam Pro` |
+| `borderRadius` | `8px` |
+| `colorBackground` | `#F6F5F3` |
+| `colorDanger` | `#B42318` |
+| `colorPrimary` | `#0F383E` |
+| `colorSuccess` | `#237A57` |
+| `colorText` | `#0E1515` |
+| `fontFamily` | `Arial, Helvetica, sans-serif` |
 | `fontSizeBase` | `16px` |
 | `spacingUnit` | `4px` |
 
-The **Stripe-hosted iframe** is controlled by these Stripe appearance settings; changing unrelated website CSS will not automatically style its contents. The `Be Vietnam Pro` appearance family may require font availability checks inside Stripe's iframe.
+The **Stripe-hosted iframe** is controlled by these Stripe appearance settings; changing unrelated website CSS will not automatically style its contents. Use a system sans-serif stack to avoid the observed serif fallback. Exact custom font loading remains unverified; validate the rendered appearance in staging.
 
 ## Setup / Next Steps
 
