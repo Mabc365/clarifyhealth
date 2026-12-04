@@ -13,10 +13,10 @@ const PLANS = {
 type Tier = keyof typeof PLANS;
 
 const appearance = {
-  theme: "stripe", labels: "floating", inputs: "condensed",
+  theme: "stripe", labels: "auto", inputs: "condensed",
   variables: { borderRadius:"4px",colorBackground:"#ffffff",colorDanger:"#df1b41",
     colorPrimary:"#0570de",colorSuccess:"#00c853",colorText:"#30313d",
-    fontFamily:"Noto Sans",fontSizeBase:"16px",spacingUnit:"4px" }
+    fontFamily:"Be Vietnam Pro",fontSizeBase:"16px",spacingUnit:"4px" }
 } as const;
 
 type FormResult = {type:"success";session?:{status?:string}} | {type:"error";error?:{message?:string}};
