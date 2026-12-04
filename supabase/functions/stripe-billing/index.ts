@@ -106,8 +106,7 @@ Deno.serve(async(req)=>{
       automatic_tax:{enabled:true},
       payment_method_collection:"always",
       submit_type:"auto",
-      name_collection:{individual:{enabled:true,optional:true}},
-      integration_identifier:"custom_embedded_web_0001",
+      integration_identifier:"custom_embedded_web_0002",
     },{idempotencyKey:"clarify-sandbox-checkout-"+a.checkout_key});
     const {error:save}=await admin.from("stripe_billing_accounts").update({checkout_session_id:session.id}).eq("user_id",user.id).eq("checkout_key",a.checkout_key);
     if(save) throw save;

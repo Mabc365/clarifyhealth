@@ -1,76 +1,92 @@
-# Stripe integration — Checkout Studio
+# Stripe integration — Checkout Studio embedded form (0002)
 
 ## Values to Replace
 
-No placeholder Stripe Price IDs or payment modes were introduced in this change. The existing subscription plans are **Plus ($10/month)** and **Plus Pro ($20/month)**. The server validates each configured Price ID against its intended amount, US-dollar currency, monthly interval, and active status.
+No new `sample_only` placeholders were inserted. Clarify Health already sells two real **recurring** plans, **Plus ($10/month)** and **Plus Pro ($20/month)**. Retain `mode: "subscription"` and the existing dynamically resolved, validated Price IDs; do **not** replace them with `price_...`.
 
-**Files containing checkout configuration (no sample placeholders introduced):**
-- [Billing endpoint](supabase/functions/stripe-billing/index.ts)
-- [Stripe configuration and Price ID lookups](supabase/functions/_shared/stripe-billing.ts)
+**Files containing the existing values (not placeholders):**
+- [Checkout Session creation and price selection](supabase/functions/stripe-billing/index.ts)
+- [Stripe credentials, Price ID lookup and API version](supabase/functions/_shared/stripe-billing.ts)
+- [Checkout confirmation return destination](src/pages/CheckoutPage.tsx)
 
-| Field | Current Value | What to Set |
+| Field | Current value | What to set / verify |
 |---|---|---|
-| mode | `subscription` | Retain: both products are recurring subscriptions |
-| line_items[].price | Real Stripe Price ID from `prices()`, selected by tier | Verify both live IDs and configure distinct sandbox Price IDs in the respective Supabase environment |
-| STRIPE_BILLING_MODE | Environment variable | Authorized merchant sets `test` or `live` matching the deployment and keys |
-| STRIPE_SECRET_KEY | Server-only environment variable | Set in Supabase secrets, **never** use `VITE_` or commit it |
-| STRIPE_PUBLISHABLE_KEY | Server-side environment variable returned to authorized checkout client | Ensure key mode matches server secret key |
-| STRIPE_WEBHOOK_SECRET | Server-only environment variable | Use the signing secret for the correct webhook endpoint and mode |
-| STRIPE_APP_ORIGIN | Environment variable | Set to the deployment's exact origin; production is `https://clarifyhealth.co` |
+| `mode` | `subscription` | Keep; both products renew monthly |
+| `line_items[].price` | `prices()[body.tier]` (validated monthly Price ID) | Supply the correct real Price IDs through `STRIPE_PLUS_PRICE_ID` and `STRIPE_PLUS_PRO_PRICE_ID` in test mode, and verify live Price IDs separately |
+| `return_url` | Confirmation-time `returnUrl: window.location.origin + "/checkout/return"` | Keep the existing confirmation-time return URL; **do not add** a Session `return_url` |
+| `STRIPE_SECRET_KEY` | Supabase server secret | Configure a valid server-side key for the selected mode |
+| `STRIPE_PUBLISHABLE_KEY` | Supabase server setting returned to the authenticated checkout UI | Configure the matching publishable key |
+| `STRIPE_WEBHOOK_SECRET` | Supabase server secret | Configure signing secret for this deployment's webhook endpoint |
+| `STRIPE_BILLING_MODE` | Supabase server setting | `test` in sandbox; `live` only for authorized deployment |
+| `STRIPE_APP_ORIGIN` | Supabase server setting | Exact checkout website origin; production `https://clarifyhealth.co` |
+
+No `.env` key file was created or committed. Existing secrets are intentionally managed through Supabase, and no server secret should be prefixed `VITE_`. If a Vite build ever needs a browser-readable environment variable it must use `VITE_`; this implementation instead receives the publishable key from the authenticated Edge Function.
 
 ## Configured Parameters
 
-The Checkout Session call matches the latest Studio field intents. Removed the previously configured `saved_payment_method_options: {payment_method_save:"enabled"}` because it is now unset. Customer mapping, the validated tier Price ID, idempotency, and current security checks are preserved.
-
-**Files containing these parameters:**
-- [Checkout Session endpoint](supabase/functions/stripe-billing/index.ts)
+**File containing Checkout Session parameters:**
+- [Supabase Stripe billing endpoint](supabase/functions/stripe-billing/index.ts)
 
 | Parameter | Value |
 |---|---|
-| ui_mode | `form` |
-| mode | `subscription` (existing real product configuration) |
-| line_items | Validated tier Price ID, quantity `1` |
-| billing_address_collection | `required` |
-| phone_number_collection | `{enabled:false}` |
-| automatic_tax | `{enabled:true}` |
-| payment_method_collection | `always` |
-| submit_type | `auto` |
-| name_collection | `{individual:{enabled:true,optional:true}}` |
-| integration_identifier | `custom_embedded_web_0001` |
-| customer | Existing authenticated customer mapping (retained) |
-| customer_update | `{address:"auto"}` (retained for billing address updates) |
+| `ui_mode` | `"form"` |
+| `mode` | `"subscription"` — preserved |
+| `line_items` | `[{price, quantity: 1}]` — preserved |
+| `customer` | `a.customer_id` — preserved |
+| `billing_address_collection` | `"required"` |
+| `customer_update` | `{address:"auto"}` — preserved |
+| `phone_number_collection` | `{enabled:false}` |
+| `automatic_tax` | `{enabled:true}` |
+| `payment_method_collection` | `"always"`, since this is subscription mode |
+| `submit_type` | `"auto"` |
+| `integration_identifier` | `"custom_embedded_web_0002"` |
 
-Removed `saved_payment_method_options` (previous value above); no other parameter conflicts identified.
+**Removed from the prior Checkout Session call:**
+- `name_collection: {individual:{enabled:true,optional:true}}` — removed because the new Checkout Studio configuration leaves name collection unset.
 
-## Client-side Setup
+**Unchanged:** `customer`, `mode`, `line_items`, `customer_update`, idempotency key, catalog checks, customer association, and subscription safeguards. There were no Session `success_url` or `cancel_url` values to remove; the return destination is supplied by `actions.confirm`. There is no `discounts` / `allow_promotion_codes` conflict in the inspected Session call.
+
+## Client-side Configuration
 
 **Files:**
-- [Stripe.js direct script include](index.html)
-- [Expanded embedded checkout form](src/pages/CheckoutPage.tsx)
-- [Checkout return/verification page](src/pages/CheckoutReturnPage.tsx)
+- [Directly hosted Stripe.js script](index.html) — already loads `https://js.stripe.com/dahlia/stripe.js`
+- [Embedded Checkout Form](src/pages/CheckoutPage.tsx) — updated Studio appearance
+- [Checkout return and reconciliation](src/pages/CheckoutReturnPage.tsx) — preserved
 
-The client already loads Stripe.js directly from `https://js.stripe.com/dahlia/stripe.js`, initializes `initCheckoutFormSdk` with the authenticated endpoint's client secret and publishable key, creates an expanded form, mounts it in `#checkout-form`, and wires the confirm event. The existing API endpoint returns JSON with `client_secret` and `publishableKey`, not a redirect. The checkout is connected to Supabase Edge Functions instead of an invented Express endpoint.
+The Checkout Form SDK remains inside the current React page. It uses the authenticated Supabase Edge Function's `client_secret` and `publishableKey` JSON response, initializes `initCheckoutFormSdk`, creates and mounts the expanded Stripe-hosted form in `#checkout-form`, and confirms with the previously working `returnUrl`.
 
-Checkout Studio appearance: `theme: stripe`, `labels: floating`, `inputs: condensed`; Noto Sans font, 16px base, 4px radius/spacing, `#ffffff` background, `#0570de` primary, `#df1b41` danger, `#00c853` success and `#30313d` text.
+Appearance is now **exactly** the requested Studio configuration:
 
-**Change in this branch:** Stripe.js initialization can retry if loading previously failed, avoiding a cached rejected Promise. All existing auth, subscription, payment-form confirmation and return logic is preserved.
+| Appearance property | Value |
+|---|---|
+| `theme` | `stripe` |
+| `labels` | `auto` |
+| `inputs` | `condensed` |
+| `borderRadius` | `4px` |
+| `colorBackground` | `#ffffff` |
+| `colorDanger` | `#df1b41` |
+| `colorPrimary` | `#0570de` |
+| `colorSuccess` | `#00c853` |
+| `colorText` | `#30313d` |
+| `fontFamily` | `Be Vietnam Pro` |
+| `fontSizeBase` | `16px` |
+| `spacingUnit` | `4px` |
 
-## Project Structure / How It Works
+The **Stripe-hosted iframe** is controlled by these Stripe appearance settings; changing unrelated website CSS will not automatically style its contents. The `Be Vietnam Pro` appearance family may require font availability checks inside Stripe's iframe.
 
-No new endpoints, auth middleware, payment providers, database tables, or source files were introduced. Existing flow: logged-in user selects a verified recurring plan → Supabase `stripe-billing` Edge Function validates the user, catalog and customer, and creates or reuses a Checkout Session → client renders Stripe-hosted embedded form → Stripe confirms and invokes the configured webhook → existing server-side entitlement reconciliation grants access only for eligible paid subscriptions.
+## Setup / Next Steps
 
-The server uses Stripe's API version `2026-11-18.endive` and Stripe server SDK `npm:stripe@23.2.0`. **Confirm that this installed Deno SDK and the target Stripe account support `ui_mode: "form"` with this API version** before deploying; do not downgrade or swap SDK versions independently.
+1. **Use an authorized adult Stripe merchant representative** to review account ownership, required disclosures, tax registrations and live activation. Do not initiate real payments before this review.
+2. Configure `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_BILLING_MODE`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_PLUS_PRO_PRICE_ID`, `STRIPE_APP_ORIGIN` as Supabase environment secrets/settings. Keep test/live keys, prices, and webhook endpoints matched; never commit secrets.
+3. Confirm both Prices are **active USD monthly recurring** prices for exactly $10 and $20. The existing server validates all these properties.
+4. Deploy the changed **`stripe-billing` Supabase Edge Function** and frontend build to an isolated staging environment; this GitHub branch alone does not deploy either. Verify existing `stripe-webhook` and billing data schema are deployed there too.
+5. Stripe's existing server SDK is `npm:stripe@23.2.0` with API version `2026-11-18.endive`, newer than the specified `2026-03-25.dahlia`. The direct Dahlia Stripe.js URL is already used. Check account/API support for `ui_mode:"form"` in a test account before release. No preview header or legacy beta flags were added.
+6. Test with official Stripe **test mode** cards only, e.g. `4242 4242 4242 4242` (future expiry, valid CVC), plus Stripe's test declined-payment and authentication cases. Do not use live cards or patient data for testing.
+7. Validate both plans, tax/address handling, Safari and eligible Apple Pay availability, retries, duplicate clicks, subscription renewals, cancellation, invoices, webhooks, account deletion, and existing Whop subscriber transitions. Stripe Tax being enabled does **not** establish a tax registration by itself.
+8. Confirm webhook signature verification and successful subscription/invoice reconciliation before granting paid-feature access. Review refunds, support, invoices/order tracking, and entitlement gating. No checkout page response alone should grant access.
 
-## Testing and Remaining Steps
+**Project structure:** No new server routes, tables, dependencies, auth middleware, or infrastructure were introduced. Changed files are the existing Checkout Session function and Checkout Page, plus this TODO file. The existing workflow remains: authenticated user picks Plus/Plus Pro → Edge Function checks the catalog and creates/reuses a Checkout Session → site mounts Stripe's embedded form → user confirms → Stripe handles the payment and sends signed webhook events → server reconciles the paid subscription and unlocks eligible tools.
 
-1. Have the authorized adult Stripe merchant representative check the Stripe account, Tax registrations and product classification. Automatic tax requires the appropriate registration and configuration; enabling the flag alone does not complete tax setup.
-2. Configure and verify Supabase project secrets for the appropriate test/live environment: `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_BILLING_MODE`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_PLUS_PRO_PRICE_ID`, `STRIPE_APP_ORIGIN`. Keep private keys server-side. Vite browser-facing environment variables must use `VITE_`, but this implementation returns only the publishable key from the authenticated server endpoint.
-3. Verify required database tables, webhook signature validation, and Edge Function deployments in an isolated **test** Supabase project with Stripe test-mode credentials. Do not connect Stripe test payments to the live medical-user database.
-4. In Stripe test mode, use Stripe's published test cards (for example `4242 4242 4242 4242` with a future expiry and any valid CVC) and Stripe's documented declined-card and authentication scenarios. Never use real card data for testing.
-5. Test Plus and Plus Pro, payment failures, SCA authentication, automatic tax billing addresses, double-submit and idempotency, canceled and retried sessions, webhooks, renewals, cancellations, invoice history, old Whop subscribers and entitlement gating.
-6. Verify any incompatible previously open Checkout Sessions are handled without creating duplicate subscriptions. Ensure the Checkout Form SDK works in Safari and that Apple Pay eligibility, domain registration, and browser requirements are met.
-7. Review fulfillment, refund and customer-support processes, invoice/order tracking, subscriber privacy, and account-deletion workflows before merchant-approved live activation. Do not rely solely on the browser success state to grant paid access.
+**Resources:** https://support.stripe.com · https://docs.stripe.com/mcp · https://docs.stripe.com/testing
 
-No live transactions were initiated, and no payment credentials were read or modified. The latest configuration is committed to main; verify the frontend deployment and test the updated Edge Function in sandbox. The instructions here are the single source of truth for remaining setup.
-
-Resources: https://support.stripe.com and https://docs.stripe.com/mcp
+This document is the **single source of truth for remaining setup**. The pull request is code-only; no Stripe Dashboard configuration, Supabase secrets, deployments, or payment transactions were performed.
