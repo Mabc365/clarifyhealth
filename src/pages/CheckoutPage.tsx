@@ -14,9 +14,9 @@ type Tier = keyof typeof PLANS;
 
 const appearance = {
   theme: "stripe", labels: "auto", inputs: "condensed",
-  variables: { borderRadius:"4px",colorBackground:"#ffffff",colorDanger:"#df1b41",
-    colorPrimary:"#0570de",colorSuccess:"#00c853",colorText:"#30313d",
-    fontFamily:"Be Vietnam Pro",fontSizeBase:"16px",spacingUnit:"4px" }
+  variables: { borderRadius:"8px",colorBackground:"#F6F5F3",colorDanger:"#B42318",
+    colorPrimary:"#0F383E",colorSuccess:"#237A57",colorText:"#0E1515",
+    fontFamily:"Arial, Helvetica, sans-serif",fontSizeBase:"16px",spacingUnit:"4px" }
 } as const;
 
 type FormResult = {type:"success";session?:{status?:string}} | {type:"error";error?:{message?:string}};
