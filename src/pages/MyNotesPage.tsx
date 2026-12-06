@@ -223,7 +223,7 @@ const MyNotesPage = () => {
       const ext = AUDIO_EXT[audioMimeType];
       const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
       const { error: uploadError } = await supabase.storage.from("recordings").upload(path, audioFile, { contentType: audioMimeType, upsert: false, cacheControl: "0" });
-      if (uploadError) { toast({ title: "Could not upload recording", description: uploadError.message, variant: "destructive" }); setSubmitting(false); return; }
+      if (uploadError) { toast({ title: "Could not upload recording", description: "Please try again.", variant: "destructive" }); setSubmitting(false); return; }
       if (!uploadError) {
         // Store the path; we generate short-lived signed URLs at read time
         recordingUrl = path;
@@ -244,8 +244,16 @@ const MyNotesPage = () => {
     }).select().single();
 
     setSubmitting(false);
-    if (error) { toast({ title: "Save failed", description: error.message, variant: "destructive" }); return; }
+    if (error) {
+      // Clean up only on known database rejection, not an ambiguous network failure.
+      if (recordingUrl && currentUserId.current === user.id && /^(23[0-9A-Z]{3}|42501)$/.test(error.code || "")) {
+        const { error: cleanupError } = await supabase.storage.from("recordings").remove([recordingUrl]);
+        if (cleanupError) toast({ title: "Recording cleanup failed", description: "Contact support to remove the unsaved recording.", variant: "destructive" });
+      }
+      toast({ title: "Save failed", description: "Refresh your visits before trying again.", variant: "destructive" }); return;
+    }
 
+    if (currentUserId.current !== user.id) return;
     setModalOpen(false); resetForm(); fetchNotes();
 
     if (inserted?.id) {
