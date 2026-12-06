@@ -44,7 +44,7 @@ export default async function handler(req:any,res:any){
   res.setHeader("Cache-Control","no-store");
   if(req.method!=="POST")return err(res,405,"Method not allowed");
   try{
-    const {mode="text",text="",pdfBase64,filename="document.pdf",audioBase64,recordingPath,mimeType="audio/webm",language="en"}=req.body||{};
+    const {mode="text",text="",pdfBase64,audioBase64,recordingPath,mimeType="audio/webm",language="en"}=req.body||{};
     if(!["text","pdf","audio"].includes(mode))return err(res,400,"Unsupported input type");
     const auth=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
     if(!auth)return err(res,401,"LOGIN_REQUIRED");
@@ -86,8 +86,8 @@ export default async function handler(req:any,res:any){
     }
     const lang=({en:"English",es:"Spanish",ar:"Arabic",hi:"Hindi",ur:"Urdu"} as Record<string,string>)[language]||"English";
     const parts:any[]=[{type:"input_text",text:"Analyze these medical notes or document in "+lang+". "+(source||"Read the attached medical PDF carefully.")}];
-    if(mode==="pdf")parts.push({type:"input_file",filename:String(filename).endsWith(".pdf")?String(filename).replace(/[^a-zA-Z0-9._-]/g,"_"):"notes.pdf",file_data:"data:application/pdf;base64,"+pdfBase64});
-    const body:any={model:getConfig("OPENAI_MODEL"),prompt:{id:getConfig("CLARIFY_ANALYSIS_PROMPT_ID")},instructions:rules,input:[{role:"user",content:parts}],text:{format:{type:"json_schema",name:"medical_analysis",strict:true,schema}},max_output_tokens:3500};
+    if(mode==="pdf")parts.push({type:"input_file",filename:"medical-document.pdf",file_data:"data:application/pdf;base64,"+pdfBase64});
+    const body:any={store:false,model:getConfig("OPENAI_MODEL"),prompt:{id:getConfig("CLARIFY_ANALYSIS_PROMPT_ID")},instructions:rules,input:[{role:"user",content:parts}],text:{format:{type:"json_schema",name:"medical_analysis",strict:true,schema}},max_output_tokens:3500};
     const ai=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body)});
     if(!ai.ok){console.error("Medical AI request rejected",ai.status);return err(res,502,"Medical analysis could not complete");}
     const result:any=await ai.json();

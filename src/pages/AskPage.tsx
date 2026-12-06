@@ -4,7 +4,6 @@ import { useSearchParams } from "react-router-dom";
 import { Clock, ChevronDown, ChevronUp } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import PageMeta from "@/components/PageMeta";
-import { trackQuestionAsked } from "@/lib/analytics";
 import AIInputNotice from "@/components/AIInputNotice";
 
 // ── Constants ─────────────────────────────────────────────────────────────
@@ -30,22 +29,6 @@ interface SavedQuestion {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
-
-function loadHistory(): SavedQuestion[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    return raw ? (JSON.parse(raw) as SavedQuestion[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveToHistory(entry: SavedQuestion): SavedQuestion[] {
-  const prev = loadHistory().filter((h) => h.question !== entry.question);
-  const updated = [entry, ...prev].slice(0, MAX_HISTORY);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
-  return updated;
-}
 
 function checkRateLimit(): boolean {
   try {
@@ -81,7 +64,7 @@ function getMode(tab: Tab, question: string): string {
 // ── Component ─────────────────────────────────────────────────────────────
 
 const AskPage = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { lang, t } = useLanguage();
   const [tab, setTab] = useState<Tab>("ask");
   const [question, setQuestion] = useState("");
@@ -92,11 +75,15 @@ const AskPage = () => {
   const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
-    setHistory(loadHistory());
+    // Remove previously persisted sensitive question and answer history.
+    try { localStorage.removeItem(HISTORY_KEY); } catch { /* storage unavailable */ }
     const q = searchParams.get("q");
     if (q) {
       setQuestion(q);
-      handleAsk(q);
+      // Prefill only; sending information to AI requires an explicit submission.
+      const next = new URLSearchParams(searchParams);
+      next.delete("q");
+      setSearchParams(next, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -117,7 +104,6 @@ const AskPage = () => {
     setError("");
 
     try {
-      const { supabase } = await import("@/lib/supabase");
       const { data, error: fnError } = await aiInvoke("ask", {
         body: {
           question: text,
@@ -132,10 +118,9 @@ const AskPage = () => {
       }
 
       recordRequest();
-      trackQuestionAsked(tab, lang);
       setAnswer(data.answer);
       setHistory(
-        saveToHistory({ question: text, answer: data.answer, tab, timestamp: Date.now() }),
+        (previous) => [{ question: text, answer: data.answer, tab, timestamp: Date.now() }, ...previous.filter((h) => h.question !== text)].slice(0, MAX_HISTORY),
       );
     } catch {
       setError("Something went wrong. Please try again.");
