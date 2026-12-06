@@ -1,76 +1,45 @@
-// AI edge functions stay hosted on Lovable Cloud (they use Lovable's AI key).
-// Everything else (auth, DB, storage, non-AI functions) runs on the self-hosted
-// Supabase client in src/lib/supabase.ts.
-//
-// These functions verify the caller's JWT and monthly AI usage against the
-// self-hosted project via EXTERNAL_SUPABASE_URL on the Lovable side.
 import { supabase } from '@/lib/supabase';
 
-const AI_FUNCTIONS_URL = 'https://dojcuaoydegwqrzldtmp.supabase.co/functions/v1';
-
 const AI_FUNCTIONS = new Set([
-  'ask',
-  'jargon-translate',
-  'symptom-explain',
-  'wellness-plan',
-  'tts-speak',
-  'eli5-rewrite',
-  'transcribe-audio',
-  'analyze-visit',
+  'jargon-translate', 'wellness-plan', 'tts-speak', 'eli5-rewrite',
+  'transcribe-audio', 'analyze-visit',
 ]);
 
 export type AiInvokeError = { message: string; status?: number };
 
-/** Calls the existing Lovable-backed AI functions until the Supabase/OpenAI migration is tested. */
 export async function aiInvoke<T = any>(
   name: string,
-  { body, headers }: { body?: any; headers?: Record<string, string> } = {},
+  { body }: { body?: any; headers?: Record<string, string> } = {},
 ): Promise<{ data: T | null; error: AiInvokeError | null }> {
-  if (!AI_FUNCTIONS.has(name)) {
-    return { data: null, error: { message: `${name} is not an AI function` } };
-  }
-
+  if (!AI_FUNCTIONS.has(name)) return { data: null, error: { message: 'This AI feature is unavailable.', status: 404 } };
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData?.session?.access_token;
-  const url = name === 'analyze-visit' || name === 'transcribe-audio' ? '/api/medical' : `${AI_FUNCTIONS_URL}/${name}`;
-
-  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-  let res: Response;
+  if (!token) return { data: null, error: { message: 'LOGIN_REQUIRED', status: 401 } };
+  const medical = name === 'analyze-visit' || name === 'transcribe-audio';
+  const payload = medical
+    ? { ...body, mode: name === 'transcribe-audio' ? 'audio' : body?.pdfBase64 ? 'pdf' : 'text' }
+    : { ...body, feature: name };
   try {
-    res = await fetch(url, {
+    const res = await fetch(medical ? '/api/medical' : '/api/ai', {
       method: 'POST',
-      headers: {
-        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-      body: isFormData ? body : body !== undefined ? JSON.stringify((name === 'analyze-visit' ? { ...body, mode: body?.pdfBase64 ? 'pdf' : 'text' } : name === 'transcribe-audio' ? { ...body, mode: 'audio' } : body)) : undefined,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      redirect: 'error',
     });
-  } catch {
-    return { data: null, error: { message: 'Network error. Please try again.' } };
-  }
-
-  const contentType = res.headers.get('content-type') ?? '';
-  if (!res.ok) {
-    let message = `Function error: ${res.status}`;
-    try {
-      const errBody = contentType.includes('application/json') ? await res.json() : await res.text();
-      message =
-        typeof errBody === 'string' && errBody
-          ? errBody
-          : errBody?.error ?? errBody?.message ?? message;
-    } catch {
-      // keep default message
+    if (!res.ok) {
+      let message = 'Unable to complete AI request.';
+      try {
+        const result = await res.json();
+        if (result?.error === 'LOGIN_REQUIRED' || result?.error === 'LIMIT_REACHED') message = result.error;
+      } catch { /* Keep generic message. */ }
+      return { data: null, error: { message, status: res.status } };
     }
-    return { data: null, error: { message, status: res.status } };
+    const contentType = res.headers.get('content-type') ?? '';
+    if (name === 'tts-speak' && contentType.includes('audio/')) return { data: (await res.blob()) as unknown as T, error: null };
+    if (contentType.includes('application/json')) return { data: (await res.json()) as T, error: null };
+    return { data: null, error: { message: 'Unexpected AI response.' } };
+  } catch {
+    return { data: null, error: { message: 'Unable to complete AI request. Please try again.' } };
   }
-
-  let data: T;
-  if (contentType.includes('application/json')) {
-    data = (await res.json()) as T;
-  } else {
-    data = (await res.blob()) as unknown as T;
-  }
-  return { data, error: null };
 }
