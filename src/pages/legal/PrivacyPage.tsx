@@ -17,7 +17,7 @@ const PrivacyPage = () => (
         This Privacy Policy explains how <strong className="text-foreground">Clarify Health</strong>{" "}
         ("we", "us", "our") — an independent educational project, not a registered business entity —
         collects, uses, and protects information when you use our website,
-        mobile app, and AI-powered features (collectively, the "Service"). We are based in the
+        and AI-powered website features (collectively, the "Service"). We are based in the
         United States but the Service is accessible globally.
       </p>
     </section>
@@ -25,17 +25,19 @@ const PrivacyPage = () => (
     <section>
       <H2>1. Information we collect</H2>
       <ul className="list-disc pl-6 space-y-2">
-        <li><strong className="text-foreground">Account information:</strong> email address and a hashed password when you create an account. Optional display name.</li>
-        <li><strong className="text-foreground">Transient user inputs:</strong> text, questions, photos, location, health-related details, and financial details you submit to AI features. These inputs are processed in real time and are <strong>not persisted</strong> to our database.</li>
-        <li><strong className="text-foreground">Technical data:</strong> IP address, browser type, device, and pages visited (used for security, rate limiting, and aggregate analytics).</li>
-        <li><strong className="text-foreground">Local storage:</strong> language preference, cookie consent, and recent activity stored only in your browser.</li>
+        <li><strong className="text-foreground">Account information:</strong> email address, authentication information managed by our authentication provider, and optional display name.</li>
+        <li><strong className="text-foreground">AI inputs:</strong> questions, medical text, documents and audio submitted for processing. Do not submit identifiable medical records or recordings.</li>
+        <li><strong className="text-foreground">Saved account content:</strong> visit notes, recordings and wellness plans that you choose to save may be retained in your account.</li>
+        <li><strong className="text-foreground">Billing information:</strong> subscription status and payment-related identifiers. Payment details are handled by the payment provider.</li>
+        <li><strong className="text-foreground">Technical data:</strong> IP address, browser and device information may be processed by infrastructure providers for operation and security.</li>
+        <li><strong className="text-foreground">Local storage:</strong> language preferences, cookie preferences and authentication session information.</li>
       </ul>
     </section>
 
     <section>
       <H2>2. How we process information</H2>
       <ul className="list-disc pl-6 space-y-2">
-        <li>To provide AI features, your inputs are sent to third-party AI providers for inference and a response is returned to you. Inputs are not stored on our servers after the response is generated.</li>
+        <li>To provide AI features, your inputs are sent to third-party AI providers for inference and a response is returned to you. Saved content and service-provider retention are described below.</li>
         <li>To operate, secure, and improve the Service.</li>
         <li>To send transactional emails (account confirmation, password reset).</li>
         <li>To detect abuse and enforce rate limits.</li>
@@ -46,21 +48,19 @@ const PrivacyPage = () => (
       <H2>3. Third-party processors (subprocessors)</H2>
       <p>We share limited data with vendors who help us operate the Service:</p>
       <ul className="list-disc pl-6 space-y-2 mt-2">
-        <li><strong className="text-foreground">AI providers:</strong> [LIST AI PROVIDERS — e.g. Anthropic, Google AI, OpenAI]. Their data-use policies apply to inputs sent for inference.</li>
-        <li><strong className="text-foreground">Authentication and database:</strong> [LIST AUTH/DB PROVIDER].</li>
-        <li><strong className="text-foreground">Hosting:</strong> [LIST HOSTING PROVIDER].</li>
-        <li><strong className="text-foreground">Transactional email:</strong> [LIST EMAIL PROVIDER].</li>
+        <li><strong className="text-foreground">AI providers:</strong> OpenAI and AI services accessed through Lovable Cloud. These services process submitted content to provide AI features.</li>
+        <li><strong className="text-foreground">Authentication and database:</strong> Supabase.</li>
+        <li><strong className="text-foreground">Hosting:</strong> Vercel.</li>
+        <li><strong className="text-foreground">Transactional email:</strong> Email services configured through our authentication infrastructure.</li>
       </ul>
-      <p className="mt-2">These providers are contractually required to protect your data and process it only as instructed.</p>
+      <p className="mt-2">Stripe handles subscription payments. Vendor retention and processing depend on the applicable service configuration and terms.</p>
     </section>
 
     <section>
       <H2>4. We do not sell or share your personal information</H2>
       <p>
         We do not sell, rent, or trade your personal information, and we do not "share" it for
-        cross-context behavioral advertising as those terms are defined by the CCPA/CPRA. We do
-        not use your inputs to train third-party AI models beyond what is necessary to generate
-        your response.
+        cross-context behavioral advertising as those terms are defined by the CCPA/CPRA. Processing inputs to generate an AI response is different from model training. We do not promise zero retention or make guarantees about vendor configurations that have not been verified.
       </p>
       <p className="mt-2">
         You may exercise your right to opt out at any time at{" "}
@@ -98,9 +98,7 @@ const PrivacyPage = () => (
     <section>
       <H2>7. Data retention</H2>
       <p>
-        Account data is retained until you delete your account. User inputs submitted to AI
-        features are not retained after the response is generated. Aggregated, anonymized
-        analytics may be retained indefinitely.
+        Saved account content may remain until you delete it or request account deletion. AI requests may be retained by service providers under their applicable settings and policies. Some billing records, backups or security records may remain subject to operational or legal requirements. Contact us for retention and deletion questions.
       </p>
     </section>
 
@@ -116,9 +114,8 @@ const PrivacyPage = () => (
     <section>
       <H2>9. Sensitive data: health and financial</H2>
       <p>
-        The Service is not a healthcare provider and is <strong className="text-foreground">not a
-        covered entity</strong> under HIPAA. The Service is not a financial institution under
-        GLBA. Do not submit information you do not want processed. State laws such as
+        The Service is intended for direct consumer education and is not offered as a HIPAA-compliant clinical records service. The Service is not a financial institution under
+        GLBA. Do not submit identifiable medical records or information you are not authorized to share. State laws such as
         Washington's My Health My Data Act and California's CMIA may apply to certain health
         information you choose to submit.
       </p>
@@ -126,7 +123,7 @@ const PrivacyPage = () => (
 
     <section>
       <H2>10. Security</H2>
-      <p>We use industry-standard encryption in transit (TLS) and at rest. No system is 100% secure.</p>
+      <p>We use HTTPS for website communication and access controls for account data. No system is 100% secure.</p>
     </section>
 
     <section>
@@ -141,13 +138,13 @@ const PrivacyPage = () => (
       <H2>12. International transfers</H2>
       <p>
         We are based in the United States. If you access the Service from outside the US, your
-        information will be transferred to and processed in the US.
+        information may be processed in the US and other locations used by service providers.
       </p>
     </section>
 
     <section>
       <H2>13. Changes</H2>
-      <p>We may update this policy. Material changes will be announced on the Service. Continued use after changes constitutes acceptance.</p>
+      <p>We may update this policy. Material changes will be announced on the Service. Where required, we will seek separate consent for changes to data processing.</p>
     </section>
 
     <section>
