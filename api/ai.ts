@@ -18,7 +18,7 @@ export default async function handler(req:any,res:any){
     if(!record(body)||typeof body.feature!=="string"||!features.has(body.feature))return res.status(400).json({error:"Unsupported feature"});
     const feature=body.feature;
     const header=req.headers.authorization;
-    const token=typeof header==="string" && /^Bearer\\s+/i.test(header) ? header.replace(/^Bearer\\s+/i,"") : "";
+    const token=typeof header==="string" && /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i,"") : "";
     if(!token)return res.status(401).json({error:"LOGIN_REQUIRED"});
     const db=createClient(config("EXTERNAL_SUPABASE_URL"),config("EXTERNAL_SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:userData,error:userError}=await db.auth.getUser(token);
