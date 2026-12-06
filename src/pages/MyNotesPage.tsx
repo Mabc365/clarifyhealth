@@ -24,10 +24,17 @@ import { cn } from "@/lib/utils";
 import PageMeta from "@/components/PageMeta";
 import MarkdownAnswer from "@/components/MarkdownAnswer";
 import VisitRecorder from "@/components/notes/VisitRecorder";
+import AIInputNotice from "@/components/AIInputNotice";
 import StructuredBreakdown, { Structured } from "@/components/notes/StructuredBreakdown";
 import TranscriptView from "@/components/notes/TranscriptView";
 import { exportVisitToPdf } from "@/lib/exportVisitPdf";
 
+const MAX_RECORDING_BYTES = 18 * 1024 * 1024;
+const AUDIO_EXT: Record<string, string> = {
+  "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a", "audio/m4a": "m4a", "audio/wav": "wav",
+  "audio/x-wav": "wav", "audio/webm": "webm", "audio/ogg": "ogg", "audio/flac": "flac",
+};
 const SPECIALTIES = [
   "Primary Care", "Cardiology", "Dermatology", "Endocrinology",
   "Gastroenterology", "Neurology", "Oncology", "Orthopedics",
@@ -84,20 +91,30 @@ const MyNotesPage = () => {
 
   const pollRef = useRef<number | null>(null);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const currentUserId = useRef(user?.id);
+  currentUserId.current = user?.id;
 
   // Extract storage path from either a stored path or a legacy public URL
   const extractRecordingPath = (val: string | null): string | null => {
-    if (!val) return null;
-    const marker = "/recordings/";
-    const idx = val.indexOf(marker);
-    if (idx >= 0) return val.substring(idx + marker.length);
-    return val;
+    if (!val || !user) return null;
+    let path = val;
+    try {
+      if (/^https?:\/\//i.test(val)) {
+        const url = new URL(val);
+        const marker = "/recordings/";
+        const idx = url.pathname.indexOf(marker);
+        if (url.origin !== "https://tdpoayxdmwjwoooybpxn.supabase.co" || idx < 0) return null;
+        path = decodeURIComponent(url.pathname.slice(idx + marker.length));
+      }
+    } catch { return null; }
+    if (!path.startsWith(user.id + "/") || path.split("/").some(p => !p || p === "." || p === "..") || /[\\?#%]/.test(path)) return null;
+    return path;
   };
 
   const getSignedRecordingUrl = async (val: string | null): Promise<string | null> => {
     const path = extractRecordingPath(val);
     if (!path) return null;
-    const { data } = await supabase.storage.from("recordings").createSignedUrl(path, 3600);
+    const { data } = await supabase.storage.from("recordings").createSignedUrl(path, 900);
     return data?.signedUrl ?? null;
   };
 
@@ -105,7 +122,11 @@ const MyNotesPage = () => {
     // Guests see the membership information.
   }, [authLoading, user, navigate]);
 
-  useEffect(() => { if (user) fetchNotes(); else if(!authLoading){setNotes([]);setSignedUrls({});setLoadingNotes(false);} }, [user,authLoading]);
+  useEffect(() => {
+    setNotes([]); setSignedUrls({}); setExpandedId(null); setQuery(""); setActiveTag(null);
+    setModalOpen(false); resetForm(); setLoadingNotes(!!user);
+    if (user) void fetchNotes();
+  }, [user?.id, authLoading]);
 
   useEffect(() => {
     // Poll while anything is processing
@@ -122,23 +143,20 @@ const MyNotesPage = () => {
   }, [notes]);
 
   const fetchNotes = async () => {
-    const { data } = await supabase
-      .from("visit_notes").select("*")
-      .order("visit_date", { ascending: false });
-    const list = (data as unknown as VisitNote[]) || [];
-    setNotes(list);
-    // Generate signed URLs for any recordings we don't yet have a fresh URL for
-    const next: Record<string, string> = { ...signedUrls };
-    await Promise.all(
-      list.map(async (n) => {
-        if (n.recording_url && !next[n.id]) {
-          const url = await getSignedRecordingUrl(n.recording_url);
-          if (url) next[n.id] = url;
-        }
-      })
-    );
-    setSignedUrls(next);
-    setLoadingNotes(false);
+    const owner = user?.id;
+    if (!owner || currentUserId.current !== owner) return;
+    const { data, error } = await supabase.from("visit_notes").select("*").eq("user_id", owner).order("visit_date", { ascending: false });
+    if (currentUserId.current !== owner) return;
+    if (error) { setLoadingNotes(false); toast({ title: "Could not load visits", variant: "destructive" }); return; }
+    setNotes((data as unknown as VisitNote[]) || []); setLoadingNotes(false);
+  };
+
+  const loadRecording = async (note: VisitNote) => {
+    const owner = user?.id;
+    const url = await getSignedRecordingUrl(note.recording_url);
+    if (!owner || currentUserId.current !== owner) return;
+    if (!url) { toast({ title: "Recording unavailable", variant: "destructive" }); return; }
+    setSignedUrls(prev => ({ ...prev, [note.id]: url }));
   };
 
   const allTags = useMemo(() => {
@@ -177,7 +195,7 @@ const MyNotesPage = () => {
       return;
     }
     try {
-      if (file.name.toLowerCase().endsWith(".pdf")) { setPdfFile(file); setDocumentName(file.name); return; }
+      if (file.name.toLowerCase().endsWith(".pdf")) { if (await file.slice(0, 5).text() !== "%PDF-") throw new Error("Invalid PDF"); setPdfFile(file); setDocumentName(file.name); return; }
       setPdfFile(null);
       const content = await file.text();
       if (!content.trim()) throw new Error("Document contains no text");
@@ -191,31 +209,26 @@ const MyNotesPage = () => {
   const handleSubmit = async () => {
     if (!access.paid) return;
     if (!user || !doctorName.trim()) return;
+    if (rawNotes.length > 40000) { toast({ title: "Notes too long", description: "Use up to 40,000 characters.", variant: "destructive" }); return; }
+    if (audioFile && (!audioFile.size || audioFile.size > MAX_RECORDING_BYTES || !Object.prototype.hasOwnProperty.call(AUDIO_EXT, audioFile.type.split(";")[0].toLowerCase()))) {
+      toast({ title: "Unsupported recording", description: "Use a supported audio file up to 18 MiB.", variant: "destructive" }); return;
+    }
     setSubmitting(true);
 
     let recordingUrl: string | null = null;
-    let audioBase64: string | null = null;
     let audioMimeType: string | null = null;
 
     if (audioFile) {
-      const ext = audioFile.name.split(".").pop() || "webm";
+      audioMimeType = audioFile.type.split(";")[0].toLowerCase();
+      const ext = AUDIO_EXT[audioMimeType];
       const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("recordings").upload(path, audioFile);
-      if (uploadError) { toast({ title: "Could not upload recording", description: uploadError.message, variant: "destructive" }); setSubmitting(false); return; }
+      const { error: uploadError } = await supabase.storage.from("recordings").upload(path, audioFile, { contentType: audioMimeType, upsert: false, cacheControl: "0" });
+      if (uploadError) { toast({ title: "Could not upload recording", description: "Please try again.", variant: "destructive" }); setSubmitting(false); return; }
       if (!uploadError) {
         // Store the path; we generate short-lived signed URLs at read time
         recordingUrl = path;
       }
-      try {
-        const buf = await audioFile.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let bin = ""; const CH = 8192;
-        for (let i = 0; i < bytes.length; i += CH) {
-          bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, Math.min(i + CH, bytes.length))));
-        }
-        audioBase64 = btoa(bin);
-        audioMimeType = audioFile.type || "audio/webm";
-      } catch (err) { console.error("Audio read error:", err); }
+
     }
 
     const { data: inserted, error } = await supabase.from("visit_notes").insert({
@@ -226,17 +239,25 @@ const MyNotesPage = () => {
       raw_notes: rawNotes || null,
       recording_url: recordingUrl,
       duration_seconds: audioDuration || null,
-      processing_status: audioBase64 ? "transcribing" : rawNotes.trim() || pdfFile ? "analyzing" : null,
+      processing_status: recordingUrl ? "transcribing" : rawNotes.trim() || pdfFile ? "analyzing" : null,
       language: lang,
     }).select().single();
 
     setSubmitting(false);
-    if (error) { toast({ title: "Save failed", description: error.message, variant: "destructive" }); return; }
+    if (error) {
+      // Clean up only on known database rejection, not an ambiguous network failure.
+      if (recordingUrl && currentUserId.current === user.id && /^(23[0-9A-Z]{3}|42501)$/.test(error.code || "")) {
+        const { error: cleanupError } = await supabase.storage.from("recordings").remove([recordingUrl]);
+        if (cleanupError) toast({ title: "Recording cleanup failed", description: "Contact support to remove the unsaved recording.", variant: "destructive" });
+      }
+      toast({ title: "Save failed", description: "Refresh your visits before trying again.", variant: "destructive" }); return;
+    }
 
+    if (currentUserId.current !== user.id) return;
     setModalOpen(false); resetForm(); fetchNotes();
 
     if (inserted?.id) {
-      if (recordingUrl) processAudio(inserted.id, audioBase64 || "", audioMimeType || "audio/webm", recordingUrl);
+      if (recordingUrl) processAudio(inserted.id, "", audioMimeType || "audio/webm", recordingUrl);
       else if (rawNotes.trim() || pdfFile) processText(inserted.id, rawNotes.trim(), pdfFile);
     }
   };
@@ -261,7 +282,7 @@ const MyNotesPage = () => {
         processing_status: "done",
       }).eq("id", id);
     } catch (err) {
-      console.error("processAudio error:", err);
+      // Do not log medical data or provider errors.
       await supabase.from("visit_notes").update({ processing_status: "failed" }).eq("id", id);
       toast({ title: "Transcription failed", description: "Please try again.", variant: "destructive" });
     }
@@ -278,7 +299,7 @@ const MyNotesPage = () => {
         pdfBase64 = btoa(binary);
       }
       const { data, error } = await aiInvoke("analyze-visit", {
-        body: { text, language: lang, pdfBase64, filename: document?.name },
+        body: { text, language: lang, pdfBase64 },
       });
     if (error && (await handleAiGateError(error, navigate))) return;
       if (error) throw error;
@@ -294,9 +315,9 @@ const MyNotesPage = () => {
         processing_status: "done",
       }).eq("id", id);
     } catch (err) {
-      console.error("processText error:", err);
+      // Do not log medical data or provider errors.
       await supabase.from("visit_notes").update({ processing_status: "failed" }).eq("id", id);
-      toast({ title: "Analysis failed", description: err instanceof Error ? err.message : "Please try again.", variant: "destructive" });
+      toast({ title: "Analysis failed", description: "Please try again.", variant: "destructive" });
     }
     fetchNotes();
   };
@@ -307,10 +328,12 @@ const MyNotesPage = () => {
       await supabase.from("visit_notes").update({ processing_status: "transcribing" }).eq("id", note.id);
       fetchNotes();
       try {
-        const url = signedUrls[note.id] || (await getSignedRecordingUrl(note.recording_url));
+        const url = await getSignedRecordingUrl(note.recording_url);
         if (!url) throw new Error("No recording URL");
         const res = await fetch(url);
+        if (!res.ok) throw new Error("Recording unavailable");
         const blob = await res.blob();
+        if (blob.size > MAX_RECORDING_BYTES) throw new Error("Recording too large");
         const buf = await blob.arrayBuffer();
         const bytes = new Uint8Array(buf);
         let bin = ""; const CH = 8192;
@@ -321,7 +344,7 @@ const MyNotesPage = () => {
         const mime = blob.type || "audio/webm";
         processAudio(note.id, b64, mime, extractRecordingPath(note.recording_url) || undefined);
       } catch (err) {
-        console.error("reprocess audio fetch error:", err);
+      // Do not log medical data or provider errors.
         await supabase.from("visit_notes").update({ processing_status: "failed" }).eq("id", note.id);
         toast({ title: "Could not load recording", variant: "destructive" });
         fetchNotes();
@@ -334,8 +357,17 @@ const MyNotesPage = () => {
   };
 
   const handleDelete = async (id: string) => {
-    await supabase.from("visit_notes").delete().eq("id", id);
-    fetchNotes();
+    if (!user || !window.confirm("Delete this visit and its saved recording? This cannot be undone.")) return;
+    const note = notes.find(n => n.id === id); if (!note) return;
+    if (note.recording_url) {
+      const path = extractRecordingPath(note.recording_url);
+      if (!path) { toast({ title: "Could not verify recording path", variant: "destructive" }); return; }
+      const { error } = await supabase.storage.from("recordings").remove([path]);
+      if (error) { toast({ title: "Could not delete recording", description: "Please retry.", variant: "destructive" }); return; }
+    }
+    const { error } = await supabase.from("visit_notes").delete().eq("id", id).eq("user_id", user.id);
+    if (error) { toast({ title: "Could not delete visit", description: "Please retry.", variant: "destructive" }); return; }
+    setSignedUrls({}); await fetchNotes();
   };
 
   const addTag = async (note: VisitNote, tag: string) => {
@@ -421,6 +453,8 @@ const MyNotesPage = () => {
                   <DialogTitle style={{ fontFamily: "'Playfair Display', serif" }}>{t("notes.addVisit")}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4 mt-4">
+                  <AIInputNotice />
+                  <p className="text-xs text-muted-foreground">Only record a visit with the permission of everyone involved. Saved visit notes and recordings remain in your account until deleted.</p>
                   <div>
                     <Label className="text-[13px]">{t("notes.doctorName")}</Label>
                     <Input value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="Dr. Smith" className="mt-1" />
@@ -511,7 +545,8 @@ const MyNotesPage = () => {
                   note={note}
                   recordingSignedUrl={signedUrls[note.id]}
                   expanded={expandedId === note.id}
-                  onToggle={() => setExpandedId(expandedId === note.id ? null : note.id)}
+                  onToggle={() => { setExpandedId(expandedId === note.id ? null : note.id); setSignedUrls({}); }}
+                  onLoadRecording={() => void loadRecording(note)}
                   onDelete={() => handleDelete(note.id)}
                   onAddTag={(t) => addTag(note, t)}
                   onRemoveTag={(t) => removeTag(note, t)}
@@ -530,9 +565,9 @@ const MyNotesPage = () => {
 };
 
 function NoteCard({
-  note, recordingSignedUrl, expanded, onToggle, onDelete, onAddTag, onRemoveTag, onReprocess, onEmail, onCopy, onExportPdf,
+  note, recordingSignedUrl, expanded, onToggle, onLoadRecording, onDelete, onAddTag, onRemoveTag, onReprocess, onEmail, onCopy, onExportPdf,
 }: {
-  note: VisitNote; recordingSignedUrl?: string; expanded: boolean; onToggle: () => void; onDelete: () => void;
+  note: VisitNote; recordingSignedUrl?: string; expanded: boolean; onToggle: () => void; onLoadRecording: () => void; onDelete: () => void;
   onAddTag: (t: string) => void; onRemoveTag: (t: string) => void;
   onReprocess: () => void; onEmail: () => void; onCopy: () => void;
   onExportPdf: (includeTranscript: boolean) => void;
@@ -598,7 +633,7 @@ function NoteCard({
         <div className="mt-4 pt-4" style={{ borderTop: "0.5px solid hsl(var(--border))" }}>
           <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
             <span className="text-[10px] uppercase tracking-[1px] px-2 py-1 rounded-full bg-amber-100 text-amber-900 font-medium">Not clinician-approved</span>
-            {note.recording_url && recordingSignedUrl && <audio controls src={recordingSignedUrl} className="h-9 max-w-full" />}
+            {note.recording_url && <div className="flex flex-wrap items-center gap-2">{recordingSignedUrl && <audio controls preload="none" src={recordingSignedUrl} className="h-9 max-w-full" />}<Button variant="outline" size="sm" onClick={onLoadRecording}>{recordingSignedUrl ? "Refresh playback link" : "Load recording"}</Button></div>}
           </div>
 
           <Tabs defaultValue="summary" className="w-full">

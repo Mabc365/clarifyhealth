@@ -46,7 +46,8 @@ export default async function handler(req:any,res:any){
   try{
     const {mode="text",text="",pdfBase64,audioBase64,recordingPath,mimeType="audio/webm",language="en"}=req.body||{};
     if(!["text","pdf","audio"].includes(mode))return err(res,400,"Unsupported input type");
-    const auth=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
+    const header=req.headers.authorization;
+    const auth=typeof header==="string" && /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i,"") : "";
     if(!auth)return err(res,401,"LOGIN_REQUIRED");
     const db=createClient(getConfig("EXTERNAL_SUPABASE_URL"),getConfig("EXTERNAL_SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:userData,error:userError}=await db.auth.getUser(auth);
@@ -63,13 +64,13 @@ export default async function handler(req:any,res:any){
     }else if(mode==="audio"){
       let bytes: Buffer;
       if(recordingPath){
-        const path=String(recordingPath);
-        if(!path.startsWith(userData.user.id+"/") || path.includes(".."))return err(res,403,"Invalid recording");
+        const path=recordingPath;
+        if(typeof path!=="string" || !path.startsWith(userData.user.id+"/") || path.split("/").some(p=>!p||p==="."||p==="..") || /[\\?#%]/.test(path))return err(res,403,"Invalid recording");
         const {data:stored,error:storageError}=await db.storage.from("recordings").download(path);
         if(storageError||!stored)return err(res,404,"Recording unavailable");
+        if(!stored.size||stored.size>18*1024*1024)return err(res,413,"Recording size unsupported");
         bytes=Buffer.from(await stored.arrayBuffer());
-        if(bytes.length>18*1024*1024)return err(res,413,"Recording too large");
-      }else bytes=bufferFromBase64(audioBase64,2*1024*1024);
+      }else { try { bytes=bufferFromBase64(audioBase64,2*1024*1024); } catch { return err(res,400,"Invalid or oversized recording"); } }
       const allowed=["audio/mpeg","audio/mp3","audio/mp4","audio/x-m4a","audio/m4a","audio/wav","audio/x-wav","audio/webm","audio/ogg","audio/flac"];
       const mt=String(mimeType).split(";")[0].toLowerCase();
       if(!allowed.includes(mt))return err(res,400,"Unsupported audio format");
@@ -82,7 +83,9 @@ export default async function handler(req:any,res:any){
       transcript=[{speaker:"Speaker 1",text:source,start:0}];
     }else{
       if(typeof pdfBase64!=="string"||!pdfBase64.length)return err(res,400,"PDF required");
-      bufferFromBase64(pdfBase64,2*1024*1024);
+      let pdf: Buffer;
+      try { pdf=bufferFromBase64(pdfBase64,2*1024*1024); } catch { return err(res,400,"Invalid or oversized PDF"); }
+      if(pdf.subarray(0,5).toString("ascii")!=="%PDF-")return err(res,400,"Invalid PDF");
     }
     const lang=({en:"English",es:"Spanish",ar:"Arabic",hi:"Hindi",ur:"Urdu"} as Record<string,string>)[language]||"English";
     const parts:any[]=[{type:"input_text",text:"Analyze these medical notes or document in "+lang+". "+(source||"Read the attached medical PDF carefully.")}];
