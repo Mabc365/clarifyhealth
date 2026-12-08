@@ -48,7 +48,7 @@ const PrivacyPage = () => (
       <H2>3. Third-party processors (subprocessors)</H2>
       <p>We share limited data with vendors who help us operate the Service:</p>
       <ul className="list-disc pl-6 space-y-2 mt-2">
-        <li><strong className="text-foreground">AI providers:</strong> OpenAI and AI services accessed through Lovable Cloud. These services process submitted content to provide AI features.</li>
+        <li><strong className="text-foreground">AI providers:</strong> OpenAI API services process submitted content to provide AI features. Do not submit identifiable medical records or recordings.</li>
         <li><strong className="text-foreground">Authentication and database:</strong> Supabase.</li>
         <li><strong className="text-foreground">Hosting:</strong> Vercel.</li>
         <li><strong className="text-foreground">Transactional email:</strong> Email services configured through our authentication infrastructure.</li>
