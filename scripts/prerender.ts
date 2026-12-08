@@ -10,8 +10,8 @@ import { topics } from "../src/data/topics";
 import { holisticTopics } from "../src/data/holistic-topics";
 
 const BASE_URL = "https://clarifyhealth.co";
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://dojcuaoydegwqrzldtmp.supabase.co";
-const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvamN1YW95ZGVnd3FyemxkdG1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5NTkyMjYsImV4cCI6MjA5MDUzNTIyNn0.VE3uTke-6KF5QEQ5TkeNKioOew4FiPfUqHfRHHJLrAQ";
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://tdpoayxdmwjwoooybpxn.supabase.co";
+const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkcG9heXhkbXdqd29vb3licHhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkwNDY5MzYsImV4cCI6MjA5NDYyMjkzNn0.wi1bfhQn4z9tmsgehpBdTRqOBeWD00e-jGEIG-1yMBE";
 
 const DIST = resolve("dist");
 const SHELL_PATH = resolve(DIST, "index.html");

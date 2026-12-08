@@ -58,7 +58,7 @@ const ReportProblemButton = ({ slug }: { slug: string }) => {
           <Button type="submit" disabled={loading} className="w-full">
             {loading && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />} Send report
           </Button>
-          <p className="text-xs text-muted-foreground">We don't collect any health information. Reports go to our editorial team.</p>
+          <p className="text-xs text-muted-foreground">Please do not include medical or other sensitive personal information. Reports are saved for editorial review.</p>
         </form>
       </DialogContent>
     </Dialog>

@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, CalendarIcon, Loader2, Trash2, Search, MoreHorizontal, FileDown, Mail, Copy, Tag as TagIcon, X, HelpCircle } from "lucide-react";
+import { Plus, CalendarIcon, Loader2, Trash2, Search, MoreHorizontal, FileDown, Copy, Tag as TagIcon, X, HelpCircle } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import PageMeta from "@/components/PageMeta";
@@ -399,16 +399,6 @@ const MyNotesPage = () => {
       </div>`;
   };
 
-  const emailMe = async (n: VisitNote) => {
-    if (!user?.email) { toast({ title: "No email on file", variant: "destructive" }); return; }
-    toast({ title: "Sending…" });
-    const { error } = await supabase.functions.invoke("send-email", {
-      body: { to: user.email, subject: `Visit summary — ${n.doctor_name} · ${n.visit_date}`, html: buildHtml(n) },
-    });
-    if (error) toast({ title: "Send failed", description: error.message, variant: "destructive" });
-    else toast({ title: "Sent to your inbox" });
-  };
-
   const copyToClipboard = async (n: VisitNote) => {
     const txt = stripHtml(buildHtml(n));
     await navigator.clipboard.writeText(txt);
@@ -551,7 +541,6 @@ const MyNotesPage = () => {
                   onAddTag={(t) => addTag(note, t)}
                   onRemoveTag={(t) => removeTag(note, t)}
                   onReprocess={() => reprocess(note)}
-                  onEmail={() => emailMe(note)}
                   onCopy={() => copyToClipboard(note)}
                   onExportPdf={(t) => exportPdf(note, t)}
                 />
@@ -565,11 +554,11 @@ const MyNotesPage = () => {
 };
 
 function NoteCard({
-  note, recordingSignedUrl, expanded, onToggle, onLoadRecording, onDelete, onAddTag, onRemoveTag, onReprocess, onEmail, onCopy, onExportPdf,
+  note, recordingSignedUrl, expanded, onToggle, onLoadRecording, onDelete, onAddTag, onRemoveTag, onReprocess, onCopy, onExportPdf,
 }: {
   note: VisitNote; recordingSignedUrl?: string; expanded: boolean; onToggle: () => void; onLoadRecording: () => void; onDelete: () => void;
   onAddTag: (t: string) => void; onRemoveTag: (t: string) => void;
-  onReprocess: () => void; onEmail: () => void; onCopy: () => void;
+  onReprocess: () => void; onCopy: () => void;
   onExportPdf: (includeTranscript: boolean) => void;
 }) {
   const [tagInput, setTagInput] = useState("");
@@ -613,7 +602,6 @@ function NoteCard({
               {note.ai_transcript?.transcript?.length ? (
                 <DropdownMenuItem onClick={() => onExportPdf(true)} className="gap-2"><FileDown className="h-4 w-4" />Export PDF with transcript</DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem onClick={onEmail} className="gap-2"><Mail className="h-4 w-4" />Email to me</DropdownMenuItem>
               <DropdownMenuItem onClick={onCopy} className="gap-2"><Copy className="h-4 w-4" />Copy summary</DropdownMenuItem>
               {(note.recording_url || note.raw_notes) && !processing && (
                 <DropdownMenuItem onClick={onReprocess} className="gap-2">

@@ -1,12 +1,11 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 import { prerender } from "./scripts/prerender";
 
-const FALLBACK_SUPABASE_PROJECT_ID = "dojcuaoydegwqrzldtmp";
+const FALLBACK_SUPABASE_PROJECT_ID = "tdpoayxdmwjwoooybpxn";
 const FALLBACK_SUPABASE_URL = `https://${FALLBACK_SUPABASE_PROJECT_ID}.supabase.co`;
-const FALLBACK_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvamN1YW95ZGVnd3FyemxkdG1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5NTkyMjYsImV4cCI6MjA5MDUzNTIyNn0.VE3uTke-6KF5QEQ5TkeNKioOew4FiPfUqHfRHHJLrAQ";
+const FALLBACK_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkcG9heXhkbXdqd29vb3licHhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkwNDY5MzYsImV4cCI6MjA5NDYyMjkzNn0.wi1bfhQn4z9tmsgehpBdTRqOBeWD00e-jGEIG-1yMBE";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -23,7 +22,7 @@ export default defineConfig(({ mode }) => {
         overlay: false,
       },
     },
-    plugins: [react(), mode === "development" && componentTagger(), mode !== "development" && { name: "seo-prerender", apply: "build" as const, closeBundle: { order: "post" as const, sequential: true, handler: async () => { try { await prerender(); } catch (e) { console.warn("[prerender] failed", e); } } } }].filter(Boolean),
+    plugins: [react(), mode !== "development" && { name: "seo-prerender", apply: "build" as const, closeBundle: { order: "post" as const, sequential: true, handler: async () => { try { await prerender(); } catch (e) { console.warn("[prerender] failed", e); } } } }].filter(Boolean),
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
