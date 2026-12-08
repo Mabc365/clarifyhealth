@@ -73,50 +73,65 @@ const AccountSettingsPage = () => {
   const downloadMyData = async () => {
     setBusy("download");
     try {
-      const [profile, notes, wellness] = await Promise.all([
-        supabase.from("profiles").select("*").eq("user_id", user.id),
-        supabase.from("visit_notes").select("*").eq("user_id", user.id),
-        supabase.from("wellness_plans").select("*").eq("user_id", user.id),
+      // Explicit pagination avoids silently truncating exports at the API row limit.
+      async function rows(table: "profiles" | "visit_notes" | "wellness_plans" | "ai_usage" | "subscriptions", columns = "*", order = "id") {
+        const all: unknown[] = [];
+        for (let offset = 0; offset < 100000; offset += 100) {
+          const { data, error } = await supabase.from(table).select(columns).eq("user_id", user.id)
+            .order(order, { ascending: true }).range(offset, offset + 99);
+          if (error || !data) throw new Error("Export incomplete");
+          all.push(...data);
+          if (data.length < 100) return all;
+        }
+        throw new Error("Export exceeds self-service limit");
+      }
+      const [profile, notes, wellness, usage, subscription] = await Promise.all([
+        rows("profiles"), rows("visit_notes"), rows("wellness_plans"),
+        rows("ai_usage"), rows("subscriptions", "tier,status,updated_at", "user_id"),
       ]);
       const payload = {
         exported_at: new Date().toISOString(),
         account: { id: user.id, email: user.email, created_at: user.created_at },
-        profile: profile.data ?? [],
-        visit_notes: notes.data ?? [],
-        wellness_plans: wellness.data ?? [],
+        profile, visit_notes: notes, wellness_plans: wellness, ai_usage: usage, subscription,
+        export_scope: "Account data and saved notes; audio files, payment records and other privacy requests are handled separately.",
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `clarify-health-export-${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast({ title: "Export downloaded" });
-    } catch (e) {
-      toast({ title: "Export failed", description: String(e), variant: "destructive" });
-    } finally {
-      setBusy(null);
-    }
+      try {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "clarify-health-export-" + Date.now() + ".json";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      toast({ title: "Export downloaded", description: "Keep this file private; it may contain medical information." });
+    } catch {
+      toast({ title: "Export failed", description: "No complete export was produced. Please retry or contact privacy support.", variant: "destructive" });
+    } finally { setBusy(null); }
   };
 
   const deleteAccount = async () => {
-    const ok = window.confirm(
-      "Delete your account?\n\nThis permanently removes:\n• Your profile\n• All visit notes and recordings\n• Your wellness plan\n\nThis cannot be undone.",
-    );
-    if (!ok) return;
+    const confirmation = window.prompt("Type DELETE to permanently remove your account, visit notes, recordings and wellness plans. Download your data first if needed. Certain billing, legal and backup records may remain. This cannot be undone.");
+    if (confirmation !== "DELETE") return;
     setBusy("delete");
     try {
-      const { error } = await supabase.functions.invoke("delete-account");
-      if (error) throw error;
+      const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
+      if (error) {
+        const status = (error as { context?: Response }).context?.status;
+        if (status === 409) {
+          toast({ title: "Account deletion needs review", description: "Contact support to resolve billing or other deletion blockers. Your account has not been reported deleted.", variant: "destructive" });
+          return;
+        }
+        throw error;
+      }
+      if (data?.ok !== true) throw new Error("Deletion not confirmed");
       await signOut();
       toast({ title: "Account deleted" });
       navigate("/");
-    } catch (e: any) {
-      toast({ title: "Could not delete account", description: e?.message ?? String(e), variant: "destructive" });
-    } finally {
-      setBusy(null);
-    }
+    } catch {
+      toast({ title: "Deletion not confirmed", description: "Please retry or contact privacy support. Some data may already have been removed.", variant: "destructive" });
+    } finally { setBusy(null); }
   };
 
   return (
@@ -167,9 +182,9 @@ const AccountSettingsPage = () => {
           <section className="mt-10 border-t border-border pt-8 space-y-3">
             <h2 className="text-[18px] font-semibold text-foreground flex items-center gap-2"><Download className="h-4 w-4" /> Download my data</h2>
             <p className="text-[14px] text-muted-foreground">
-              Export a JSON file containing your profile, visit notes, and wellness plan.
+              Export your profile, visit notes, wellness plans, AI usage and subscription status as JSON. This file may contain sensitive information. Audio files and other records are not included; contact privacy support for a broader request.
             </p>
-            <Button variant="outline" onClick={downloadMyData} disabled={busy === "download"}>
+            <Button variant="outline" onClick={downloadMyData} disabled={busy !== null}>
               {busy === "download" ? "Preparing…" : "Download JSON"}
             </Button>
           </section>
@@ -177,10 +192,9 @@ const AccountSettingsPage = () => {
           <section className="mt-10 border-t border-border pt-8 space-y-3">
             <h2 className="text-[18px] font-semibold text-destructive flex items-center gap-2"><Trash2 className="h-4 w-4" /> Delete my account</h2>
             <p className="text-[14px] text-muted-foreground">
-              Permanently delete your account and all associated data: your profile, every visit
-              note and recording, your wellness plan, and your login. This cannot be undone.
+              Request permanent deletion of your account, profile, visit notes, recordings and wellness plans. Billing accounts require support review first. Some legally required records and backups may remain. This cannot be undone.
             </p>
-            <Button variant="destructive" onClick={deleteAccount} disabled={busy === "delete"}>
+            <Button variant="destructive" onClick={deleteAccount} disabled={busy !== null}>
               {busy === "delete" ? "Deleting…" : "Delete account"}
             </Button>
           </section>
