@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Loader2, Mail } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import PageMeta from "@/components/PageMeta";
@@ -9,26 +8,16 @@ const ContactPage = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !message.trim()) { toast({ title: "Email and message are required", variant: "destructive" }); return; }
     if (message.length > 4000) { toast({ title: "Message too long", variant: "destructive" }); return; }
-    setLoading(true);
-    const html = `<h2>New contact form message</h2>
-      <p><strong>Name:</strong> ${escapeHtml(name || "(not given)")}</p>
-      <p><strong>Email:</strong> ${escapeHtml(email)}</p>
-      <p><strong>Message:</strong></p>
-      <p>${escapeHtml(message).replace(/\n/g, "<br>")}</p>`;
-    const { error } = await supabase.functions.invoke("send-email", {
-      body: { to: "clarifyhlth@gmail.com", subject: `[Contact] ${name || email}`, html },
-    });
-    setLoading(false);
-    if (error) { toast({ title: "Couldn't send — please try again.", variant: "destructive" }); return; }
-    toast({ title: "Thanks — we'll get back to you." });
-    setName(""); setEmail(""); setMessage("");
+    const subject = encodeURIComponent("Clarify Health general inquiry");
+    const body = encodeURIComponent("Name: " + name + "\nEmail: " + email + "\n\n" + message);
+    window.location.href = "mailto:clarifyhlth@gmail.com?subject=" + subject + "&body=" + body;
+    toast({ title: "Email draft opened", description: "Review and send it in your email app. Do not include health information." });
   };
 
   return (
@@ -42,7 +31,7 @@ const ContactPage = () => {
           <Field label="Your name (optional)"><input value={name} onChange={(e)=>setName(e.target.value)} maxLength={100} className={inputCls} /></Field>
           <Field label="Your email"><input type="email" required value={email} onChange={(e)=>setEmail(e.target.value)} maxLength={255} className={inputCls} /></Field>
           <Field label="Message"><textarea required value={message} onChange={(e)=>setMessage(e.target.value)} rows={6} maxLength={4000} className={inputCls} placeholder="What's on your mind?" /></Field>
-          <Button type="submit" disabled={loading} className="w-full">{loading && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}Send message</Button>
+          <Button type="submit" className="w-full">Open email draft</Button>
           <p className="text-xs text-muted-foreground">Please don't include any personal health information. We do not provide medical advice.</p>
         </form>
       </div>
@@ -54,6 +43,5 @@ const inputCls = "w-full rounded-md border border-input bg-background px-3 py-2 
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <label className="block"><span className="text-sm font-medium mb-1.5 block">{label}</span>{children}</label>
 );
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 
 export default ContactPage;
