@@ -83,7 +83,7 @@ const ManagePlanPage = () => {
       <PageMeta title="Manage plan | Clarify Health" description="Manage your Clarify Health plan." canonical="/manage-plan" />
       <header className="page-intro">
         <p className="micro-label text-accent">Account</p>
-        <h1>Manage plan</h1>
+        <h1>Manage plan</h1><p role="status" className="my-4 text-sm">New memberships and AI features are paused. You may cancel your existing plan. Contact support for billing adjustments or refunds.</p>
       </header>
 
       <section className="mx-auto max-w-[680px] px-6 pb-24" aria-live="polite">
@@ -92,7 +92,6 @@ const ManagePlanPage = () => {
         {state === "none" && (
           <div className="space-y-4">
             <p className="text-muted-foreground">You don't have a plan yet.</p>
-            <Button asChild className="rounded-lg"><Link to="/checkout">Get Plus</Link></Button>
           </div>
         )}
         
@@ -104,7 +103,6 @@ const ManagePlanPage = () => {
               <div className="flex justify-between py-4"><dt className="text-muted-foreground">{info.cancel_at_period_end ? "Ends on" : "Renews on"}</dt><dd className="font-medium text-foreground">{fmtDate(info.renewal_period_end)}</dd></div>
             </dl>
             <div className="flex flex-wrap items-center gap-6">
-              {info.cancel_at_period_end && !info.legacy && <Button className="rounded-lg" disabled={busy} onClick={() => act("resume")}>Keep my plan</Button>}
               {!info.legacy && <Button className="rounded-lg" disabled={busy} onClick={portal}>Manage payment method / plan</Button>}
               {info.legacy && <p className="text-sm text-muted-foreground">You can switch to a new plan after your existing paid period ends. For other billing questions, contact support.</p>}
               {!info.cancel_at_period_end && (

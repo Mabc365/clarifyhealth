@@ -291,127 +291,8 @@ const WellnessPlanPage = () => {
           </div>
 
           {/* Onboarding Form */}
-          {!access.paid && <PlusGate signedIn={!!user} error={access.error}>Generate a new wellness plan with Plus. Previously saved plans remain available.</PlusGate>}
-          {access.paid && <Collapsible open={formOpen} onOpenChange={setFormOpen} className="mb-10">
-            <CollapsibleTrigger asChild>
-              <button
-                className="flex items-center justify-between w-full text-left mb-4"
-              >
-                <span
-                  className="text-[13px] font-medium text-muted-foreground uppercase tracking-[1.2px]"
-                  style={{ fontFamily: "'DM Sans', sans-serif" }}
-                >
-                  {t("wellness.yourPreferences")}
-                </span>
-                {formOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-8">
+          <p role="status" className="mb-6 rounded-lg border border-border p-4 text-sm">New personalized wellness plans are temporarily paused. Previously saved plans remain available. You can export or request deletion in Account Settings.</p>
 
-              {/* Section 1: About you */}
-              <div>
-                <h2
-                  className="text-[18px] font-medium mb-4"
-                  style={{ fontFamily: "'Playfair Display', serif" }}
-                >
-                  {t("wellness.aboutYou")}
-                </h2>
-                <div className="space-y-4">
-                  <div>
-                    <Label className="text-[12px] text-muted-foreground">{t("wellness.ageRange")}</Label>
-                    <Select value={prefs.ageRange} onValueChange={(v) => setPrefs({ ...prefs, ageRange: v })}>
-                      <SelectTrigger className="mt-1"><SelectValue placeholder="Select" /></SelectTrigger>
-                      <SelectContent>
-                        {AGE_RANGES.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label className="text-[12px] text-muted-foreground mb-2 block">{t("wellness.healthGoals")}</Label>
-                    <ChipSelect options={HEALTH_GOALS} selected={prefs.healthGoals} onChange={(v) => setPrefs({ ...prefs, healthGoals: v })} />
-                  </div>
-                  <div>
-                    <Label className="text-[12px] text-muted-foreground">{t("wellness.conditions")}</Label>
-                    <Input
-                      value={prefs.conditions}
-                      onChange={(e) => setPrefs({ ...prefs, conditions: e.target.value })}
-                      placeholder={t("wellness.conditionsPlaceholder")}
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 2: Diet */}
-              <div>
-                <h2
-                  className="text-[18px] font-medium mb-4"
-                  style={{ fontFamily: "'Playfair Display', serif" }}
-                >
-                  {t("wellness.dietTitle")}
-                </h2>
-                <ChipSelect options={DIET_PREFERENCES} selected={prefs.dietPreferences} onChange={(v) => setPrefs({ ...prefs, dietPreferences: v })} />
-              </div>
-
-              {/* Section 3: Exercise */}
-              <div>
-                <h2
-                  className="text-[18px] font-medium mb-4"
-                  style={{ fontFamily: "'Playfair Display', serif" }}
-                >
-                  {t("wellness.exerciseTitle")}
-                </h2>
-                <div className="space-y-4">
-                  <div>
-                    <Label className="text-[12px] text-muted-foreground">{t("wellness.activityLevel")}</Label>
-                    <Select value={prefs.activityLevel} onValueChange={(v) => setPrefs({ ...prefs, activityLevel: v })}>
-                      <SelectTrigger className="mt-1"><SelectValue placeholder="Select" /></SelectTrigger>
-                      <SelectContent>
-                        {ACTIVITY_LEVELS.map((l) => <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label className="text-[12px] text-muted-foreground">{t("wellness.limitations")}</Label>
-                    <Input
-                      value={prefs.limitations}
-                      onChange={(e) => setPrefs({ ...prefs, limitations: e.target.value })}
-                      placeholder={t("wellness.limitationsPlaceholder")}
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 4: Beliefs */}
-              <div>
-                <h2
-                  className="text-[18px] font-medium mb-4"
-                  style={{ fontFamily: "'Playfair Display', serif" }}
-                >
-                  {t("wellness.beliefsTitle")}
-                </h2>
-                <ChipSelect options={HOLISTIC_OPTIONS} selected={prefs.holisticPreferences} onChange={(v) => setPrefs({ ...prefs, holisticPreferences: v })} />
-                <p className="text-[12px] text-muted-foreground mt-3 italic">
-                  {t("wellness.beliefsNote")}
-                </p>
-              </div>
-
-              {/* Submit */}
-              <Button
-                onClick={handleGenerate}
-                disabled={generating || !prefs.ageRange}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90 text-[15px] h-12 gap-2"
-              >
-                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {t("wellness.generate")}
-              </Button>
-
-              {error && (
-                <p className="text-destructive text-[13px] text-center">{error}</p>
-              )}
-            </CollapsibleContent>
-          </Collapsible>}
 
           {/* Plan Display */}
           {plan && (
@@ -423,15 +304,7 @@ const WellnessPlanPage = () => {
                 >
                   {t("wellness.yourPlan")}
                 </h2>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => { setFormOpen(true); setPlan(null); }}
-                  className="gap-1.5 text-[12px]"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  {t("wellness.regenerate")}
-                </Button>
+
               </div>
 
               {plan.nutrition && (

@@ -24,6 +24,7 @@ const PrivacyPage = () => (
 
     <section>
       <H2>1. Information we collect</H2>
+      <p role="status" className="mb-4">Personalized AI tools, new medical uploads and new memberships are temporarily paused during infrastructure review. Existing account content remains available for access, export and deletion. Do not submit personal medical information through support forms or email.</p>
       <ul className="list-disc pl-6 space-y-2">
         <li><strong className="text-foreground">Account information:</strong> email address, authentication information managed by our authentication provider, and optional display name.</li>
         <li><strong className="text-foreground">AI inputs:</strong> questions, medical text, documents and audio submitted for processing. Do not submit identifiable medical records or recordings.</li>

@@ -6,6 +6,7 @@ Deno.serve(async(req)=>{
     const user=await authenticated(req);
     if(!user) return json({error:"UNAUTHORIZED"},401);
     const body=await req.json();
+    if(["checkout","resume"].includes(body.action)) return json({error:"MEMBERSHIPS_PAUSED"},503);
     const admin=db();
     let a=await account(user.id);
     // Preserve a prior paid membership without exposing another checkout provider.
