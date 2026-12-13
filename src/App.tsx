@@ -28,7 +28,7 @@ const CookiesPage = lazy(() => import("./pages/legal/CookiesPage"));
 const DoNotSellPage = lazy(() => import("./pages/legal/DoNotSellPage"));
 const AccountSettingsPage = lazy(() => import("./pages/AccountSettingsPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-const JargonTranslatorPage = lazy(() => import("./pages/JargonTranslatorPage"));
+const PrivacyPausePage = lazy(() => import("./pages/PrivacyPausePage"));
 const GlossaryPage = lazy(() => import("./pages/GlossaryPage"));
 const ArticlePage = lazy(() => import("./pages/ArticlePage"));
 const EmbedArticlePage = lazy(() => import("./pages/EmbedArticlePage"));
@@ -38,8 +38,6 @@ const ContactPage = lazy(() => import("./pages/ContactPage"));
 const SearchResultsPage = lazy(() => import("./pages/SearchResultsPage"));
 const AccessibilityPage = lazy(() => import("./pages/AccessibilityPage"));
 const ToolsPage = lazy(() => import("./pages/ToolsPage"));
-const PlusPage = lazy(() => import("./pages/PlusPage"));
-const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
 const CheckoutReturnPage = lazy(() => import("./pages/CheckoutReturnPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const ManagePlanPage = lazy(() => import("./pages/ManagePlanPage"));
@@ -117,7 +115,7 @@ const App = () => (
               <Route path="/privacy" element={<Navigate to="/legal/privacy" replace />} />
               <Route path="/terms" element={<Navigate to="/legal/terms" replace />} />
               <Route path="/disclaimer" element={<Navigate to="/legal/ai-disclaimer" replace />} />
-              <Route path="/translate" element={<JargonTranslatorPage />} />
+              <Route path="/translate" element={<PrivacyPausePage />} />
               <Route path="/symptoms" element={<Navigate to="/tools" replace />} />
               <Route path="/glossary" element={<GlossaryPage />} />
               <Route path="/article/:slug" element={<ArticlePage />} />
@@ -128,8 +126,8 @@ const App = () => (
               <Route path="/search" element={<SearchResultsPage />} />
               <Route path="/accessibility" element={<AccessibilityPage />} />
               <Route path="/tools" element={<ToolsPage />} />
-              <Route path="/plus" element={<PlusPage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
+              <Route path="/plus" element={<PrivacyPausePage />} />
+              <Route path="/checkout" element={<PrivacyPausePage />} />
               <Route path="/checkout/return" element={<CheckoutReturnPage />} />
               <Route path="/rss" element={<RssRedirect />} />
               <Route path="*" element={<NotFound />} />
