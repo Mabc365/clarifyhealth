@@ -432,71 +432,10 @@ const MyNotesPage = () => {
             <h1 className="text-[36px] md:text-[44px] font-medium" style={{ fontFamily: "'Playfair Display', serif", letterSpacing: "-0.5px" }}>
               {t("notes.title")}
             </h1>
-            {access.paid && <Dialog open={modalOpen} onOpenChange={(o) => { setModalOpen(o); if (!o) resetForm(); }}>
-              <DialogTrigger asChild>
-                <Button className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2">
-                  <Plus className="h-4 w-4" />{t("notes.add")}
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-[520px] max-h-[90vh] overflow-y-auto">
-                <DialogHeader>
-                  <DialogTitle style={{ fontFamily: "'Playfair Display', serif" }}>{t("notes.addVisit")}</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4 mt-4">
-                  <AIInputNotice />
-                  <p className="text-xs text-muted-foreground">Only record a visit with the permission of everyone involved. Saved visit notes and recordings remain in your account until deleted.</p>
-                  <div>
-                    <Label className="text-[13px]">{t("notes.doctorName")}</Label>
-                    <Input value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="Dr. Smith" className="mt-1" />
-                  </div>
-                  <div>
-                    <Label className="text-[13px]">{t("notes.date")}</Label>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button variant="outline" className={cn("w-full justify-start text-left font-normal mt-1", !visitDate && "text-muted-foreground")}>
-                          <CalendarIcon className="mr-2 h-4 w-4" />
-                          {visitDate ? format(visitDate, "PPP") : "Pick a date"}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar mode="single" selected={visitDate} onSelect={(d) => d && setVisitDate(d)} initialFocus className="p-3 pointer-events-auto" />
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-                  <div>
-                    <Label className="text-[13px]">{t("notes.specialty")}</Label>
-                    <Select value={specialty} onValueChange={setSpecialty}>
-                      <SelectTrigger className="mt-1"><SelectValue placeholder="Select specialty" /></SelectTrigger>
-                      <SelectContent>
-                        {SPECIALTIES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label className="text-[13px]">{t("notes.notesLabel")}</Label>
-                    <Textarea value={rawNotes} onChange={(e) => setRawNotes(e.target.value)} placeholder={t("notes.notesPlaceholder")} className="mt-1 min-h-[180px] text-[15px] leading-7" />
-                    <div className="mt-3">
-                      <Label htmlFor="medical-notes-upload" className="text-[13px]">Upload medical document (.txt, .md, .csv, .pdf)</Label>
-                      <Input id="medical-notes-upload" type="file" accept=".txt,.md,.csv,.pdf,text/plain,text/markdown,text/csv,application/pdf" className="mt-1" onChange={(e) => void handleDocumentUpload(e.target.files?.[0])} />
-                      {documentName && <p className="text-[12px] text-muted-foreground mt-1">Loaded: {documentName}</p>}
-                    </div>
-                  </div>
-                  <div>
-                    <Label className="text-[13px] mb-1.5 block">{t("notes.recording")}</Label>
-                    <VisitRecorder
-                      existingFile={audioFile}
-                      onReady={(f, sec) => { setAudioFile(f); if (sec) setAudioDuration(sec); }}
-                      onClear={() => { setAudioFile(null); setAudioDuration(0); }}
-                    />
-                  </div>
-                  <Button onClick={handleSubmit} disabled={submitting || !doctorName.trim()} className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                    {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("notes.save")}
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>}
+
           </div>
-          {!access.paid && <PlusGate signedIn={!!user} error={access.error}>Create and analyze new doctor visit notes with Plus. Your existing notes remain available to view, export or delete.</PlusGate>}
+
+          <p role="status" className="mb-6 rounded-lg border border-border p-4 text-sm">New notes, recordings, document uploads and AI analysis are temporarily paused during our privacy review. Existing notes remain available to view, export and delete.</p>
 
           {/* Search + tag filter */}
           {!loadingNotes && notes.length > 0 && (
@@ -523,7 +462,6 @@ const MyNotesPage = () => {
           ) : notes.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-muted-foreground text-[15px] mb-4" style={{ fontFamily: "'DM Sans', sans-serif" }}>{t("notes.empty")}</p>
-              {access.paid && <Button onClick={() => setModalOpen(true)} className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2"><Plus className="h-4 w-4" />{t("notes.add")}</Button>}
             </div>
           ) : filtered.length === 0 ? (
             <p className="text-center py-12 text-muted-foreground text-[14px]">No visits match.</p>
@@ -603,12 +541,6 @@ function NoteCard({
                 <DropdownMenuItem onClick={() => onExportPdf(true)} className="gap-2"><FileDown className="h-4 w-4" />Export PDF with transcript</DropdownMenuItem>
               ) : null}
               <DropdownMenuItem onClick={onCopy} className="gap-2"><Copy className="h-4 w-4" />Copy summary</DropdownMenuItem>
-              {(note.recording_url || note.raw_notes) && !processing && (
-                <DropdownMenuItem onClick={onReprocess} className="gap-2">
-                  <HelpCircle className="h-4 w-4" />
-                  {note.recording_url ? "Transcribe & analyze recording" : "Re-analyze"}
-                </DropdownMenuItem>
-              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <button onClick={onDelete} className="p-2 text-muted-foreground hover:text-destructive transition-colors" title="Delete">
